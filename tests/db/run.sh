@@ -101,9 +101,6 @@ bash tests/db/concurrency_settlement_adjustments.sh
 echo "--- concurrency_report_jobs.sh"
 bash tests/db/concurrency_report_jobs.sh
 
-echo "--- migration_guard_who_can_message.sh"
-bash tests/db/migration_guard_who_can_message.sh
-
 echo "--- migration_guard.sh"
 bash tests/db/migration_guard.sh
 
@@ -115,6 +112,9 @@ bash tests/db/migration_guard_september.sh
 
 echo "--- migration_guard_door_staff.sh"
 bash tests/db/migration_guard_door_staff.sh
+
+echo "--- migration_guard_who_can_message.sh"
+bash tests/db/migration_guard_who_can_message.sh
 
 echo "--- migration_guard_floor.sh"
 bash tests/db/migration_guard_floor.sh
