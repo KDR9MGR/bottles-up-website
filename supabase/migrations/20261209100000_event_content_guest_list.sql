@@ -7,6 +7,33 @@
 --     not people who turned "show me on guest lists" off, not a blocked pair, a private profile only to its approved followers, and nothing once the event is over.
 --   * The organizer on an event page links to the business's own social profile (the event group profile), when it has one. No second set of tables.
 
+-- Replaces live functions, so it first checks that each is exactly the version it was written against (20261013100000_organizer_events.sql).
+-- If one differs (a change made directly in the database) or is missing, nothing here is applied.
+do $guard$
+declare
+  v_live text;
+  r record;
+begin
+  for r in
+    select * from (values
+      ('list_org_events', 'p_org uuid', 'e3775bc8513b97e334620dddce192a95'),
+      ('save_org_event', 'p_org uuid, p_event uuid, p_details jsonb', '013d533b2d9757ce0b2049458c9fe9b3')
+    ) as x(fname, fargs, c_before)
+  loop
+    select md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g')) || '|' || p.prosecdef::text || '|' || coalesce(p.proconfig::text, ''))
+      into v_live
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname = r.fname and pg_get_function_identity_arguments(p.oid) = r.fargs;
+    if v_live is null then
+      raise exception 'public.%() does not exist in this database. Nothing was changed.', r.fname;
+    end if;
+    if v_live <> r.c_before then
+      raise exception '%() in this database differs from the version this change was written against (live fingerprint %, expected %). It was NOT replaced, because that could undo a change made directly in the database. Nothing was changed.', r.fname, v_live, r.c_before;
+    end if;
+  end loop;
+end
+$guard$;
+
 alter table public.site_events
   add column house_rules text[] not null default '{}',
   add column itinerary jsonb not null default '[]'::jsonb,
