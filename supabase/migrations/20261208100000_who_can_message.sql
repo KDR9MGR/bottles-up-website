@@ -4,6 +4,35 @@
 -- It does not touch a conversation the person has accepted or started themselves, and it does not touch a booking conversation (a customer writing to a venue).
 -- The setting belongs to a person's own profile; a business is always open to messages, as before.
 
+-- Replaces live functions, so it first checks that each is exactly the version it was written against (20261104100000_inbox_notifications.sql).
+-- If one differs (a change made directly in the database) or is missing, nothing here is applied.
+do $guard$
+declare
+  v_live text;
+  r record;
+begin
+  for r in
+    select * from (values
+      ('dm_start_direct', 'p_actor uuid, p_other uuid', 'f39e212fcdae9def6fd9818e21efeb29'),
+      ('dm_start_group', 'p_actor uuid, p_title text, p_members uuid[]', '5adadeed707754c20e1fc1d07586defb'),
+      ('dm_group_add', 'p_actor uuid, p_conversation uuid, p_member uuid', '2e2c1f7a96622fd30360bd1d305ccea9'),
+      ('dm_send', 'p_actor uuid, p_conversation uuid, p_body text, p_client_key text, p_ref_kind text, p_ref_id uuid', '285f30746c6325248d46e5a001e0adbb')
+    ) as x(fname, fargs, c_before)
+  loop
+    select md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g')) || '|' || p.prosecdef::text || '|' || coalesce(p.proconfig::text, ''))
+      into v_live
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname = r.fname and pg_get_function_identity_arguments(p.oid) = r.fargs;
+    if v_live is null then
+      raise exception 'public.%() does not exist in this database. Nothing was changed.', r.fname;
+    end if;
+    if v_live <> r.c_before then
+      raise exception '%() in this database differs from the version this change was written against (live fingerprint %, expected %). It was NOT replaced, because that could undo a change made directly in the database. Nothing was changed.', r.fname, v_live, r.c_before;
+    end if;
+  end loop;
+end
+$guard$;
+
 alter table public.site_profiles
   add column message_from text not null default 'everyone',
   add constraint site_profiles_message_from_check check (message_from in ('everyone', 'following', 'nobody'));
