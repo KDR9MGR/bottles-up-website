@@ -259,11 +259,16 @@ describe('a database message for a person', () => {
 describe('agrees with the database', () => {
   const sql = readFileSync(join(__dirname, '..', '..', 'supabase', 'migrations', '20261013100000_organizer_events.sql'), 'utf8');
 
-  it('every field the form sends is one the database accepts, and every field the database accepts is sent', () => {
-    const list = /org_event_only_keys\(p_details,\s*array\[([^\]]*)\]\)/.exec(sql)?.[1] ?? '';
-    const allowed = [...list.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort();
+  // The save function was redefined for the event page's content; its field list is read from the newest definition.
+  const latest = readFileSync(join(__dirname, '..', '..', 'supabase', 'migrations', '20261209100000_event_content_guest_list.sql'), 'utf8');
+  const accepted = /org_event_only_keys\(p_details,\s*array\[([^\]]*)\]\)/.exec(latest)?.[1] ?? '';
+  // Edited in the Business app and the CMS, not in this web form. Not sending them leaves what is saved alone.
+  const notOnThisForm = ['gallery', 'good_to_know', 'house_rules', 'itinerary'];
+
+  it('every field the form sends is one the database accepts, and every other field it accepts is one we chose to leave off', () => {
+    const allowed = [...accepted.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort();
     expect(allowed.length).toBeGreaterThan(5);
-    expect(Object.keys(eventPayload(good)).sort()).toEqual(allowed);
+    expect([...Object.keys(eventPayload(good)), ...notOnThisForm].sort()).toEqual(allowed);
   });
 
   it('the limits on the form are the database limits', () => {
@@ -289,7 +294,7 @@ describe('agrees with the database', () => {
   });
 
   it('an organizer cannot publish: the database field list has no status, business or slug', () => {
-    const list = /org_event_only_keys\(p_details,\s*array\[([^\]]*)\]\)/.exec(sql)?.[1] ?? '';
-    for (const forbidden of ['status', 'org_id', 'slug', 'organizer_name', 'organizer_verified', 'venue_id']) expect(list).not.toContain(`'${forbidden}'`);
+    expect(accepted).toContain(`'title'`);
+    for (const forbidden of ['status', 'org_id', 'slug', 'organizer_name', 'organizer_verified', 'venue_id', 'guest_list_enabled']) expect(accepted).not.toContain(`'${forbidden}'`);
   });
 });
