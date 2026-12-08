@@ -33,6 +33,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
 import { uploadEventMedia } from '@/lib/uploadEventMedia';
 import { logAudit } from '@/lib/auditLog';
+import { CONTENT_LIMITS, emptyEventContent, eventContentFrom, eventContentPayload, eventContentProblem, type ItineraryLine } from '@/lib/eventContent';
 import type { Database, EventStatus } from '@/types/database';
 import DateTimePicker from './DateTimePicker';
 
@@ -102,6 +103,7 @@ const toDatetimeLocal = (iso: string | null) => {
 const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialogProps) => {
   const { toast } = useToast();
   const [form, setForm] = useState(emptyForm);
+  const [content, setContent] = useState(emptyEventContent);
   const [tiers, setTiers] = useState<TierDraft[]>([]);
   const [originalTierIds, setOriginalTierIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -123,6 +125,7 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
   useEffect(() => {
     if (!open) return;
 
+    setContent(eventContentFrom(event));
     if (event) {
       setForm({
         title: event.title,
@@ -217,6 +220,9 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
     }
   };
 
+  const updateNight = (index: number, patch: Partial<ItineraryLine>) =>
+    setContent((prev) => ({ ...prev, itinerary: prev.itinerary.map((r, i) => (i === index ? { ...r, ...patch } : r)) }));
+
   const addTier = () =>
     setTiers((prev) => [
       ...prev,
@@ -229,6 +235,12 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
   const handleSave = async () => {
     if (!form.title || !form.description || !form.venue_name || !form.start_date) {
       toast({ title: 'Missing required fields', description: 'Title, description, venue, and start date are required.', variant: 'destructive' });
+      return;
+    }
+
+    const contentProblem = eventContentProblem(content);
+    if (contentProblem) {
+      toast({ title: 'Check the event page content', description: contentProblem, variant: 'destructive' });
       return;
     }
 
@@ -293,6 +305,7 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
         capacity: totalCapacity || null,
         show_ticket_count: form.show_ticket_count,
         venue_id: form.venue_id === 'none' ? null : form.venue_id,
+        ...eventContentPayload(content, event),
       };
 
       let eventId = event?.id;
@@ -590,6 +603,78 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
                 />
               </label>
             </Button>
+          </div>
+
+          <div className="space-y-4 rounded-lg border border-gray-800 p-4">
+            <div>
+              <Label>Event page (app)</Label>
+              <p className="text-xs text-gray-500">Shown on the event page in the BottlesUp app. Leave anything empty to leave it out.</p>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs">Your night</Label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={content.itinerary.length >= CONTENT_LIMITS.itinerary}
+                  onClick={() => setContent((prev) => ({ ...prev, itinerary: [...prev.itinerary, { time: '', title: '' }] }))}
+                >
+                  <Plus className="mr-1 h-3 w-3" />
+                  Add time
+                </Button>
+              </div>
+              {content.itinerary.map((row, i) => (
+                <div key={i} className="grid grid-cols-[130px_1fr_auto] gap-2">
+                  <Input type="time" aria-label={`Time ${i + 1}`} value={row.time} onChange={(e) => updateNight(i, { time: e.target.value })} />
+                  <Input
+                    aria-label={`What happens ${i + 1}`}
+                    placeholder="What happens (e.g. Doors open)"
+                    maxLength={CONTENT_LIMITS.itineraryText}
+                    value={row.title}
+                    onChange={(e) => updateNight(i, { title: e.target.value })}
+                  />
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Remove time ${i + 1}`}
+                    onClick={() => setContent((prev) => ({ ...prev, itinerary: prev.itinerary.filter((_, n) => n !== i) }))}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="text-xs">Good to know (one per line)</Label>
+                <Textarea rows={4} value={content.goodToKnow} onChange={(e) => setContent((prev) => ({ ...prev, goodToKnow: e.target.value }))} />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs">House rules (one per line)</Label>
+                <Textarea rows={4} value={content.houseRules} onChange={(e) => setContent((prev) => ({ ...prev, houseRules: e.target.value }))} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="text-xs">Organizer name</Label>
+                <Input value={content.organizerName} onChange={(e) => setContent((prev) => ({ ...prev, organizerName: e.target.value }))} />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs">About the organizer</Label>
+                <Textarea rows={2} value={content.organizerBio} onChange={(e) => setContent((prev) => ({ ...prev, organizerBio: e.target.value }))} />
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <Label className="text-xs">"Who's going"</Label>
+                <p className="text-xs text-gray-500">
+                  Ticket holders can see other ticket holders' profiles. Only works while the social side of the app is switched on.
+                </p>
+              </div>
+              <Switch aria-label="Who's going" checked={content.guestList} onCheckedChange={(checked) => setContent((prev) => ({ ...prev, guestList: checked }))} />
+            </div>
           </div>
 
           <div className="space-y-2">
