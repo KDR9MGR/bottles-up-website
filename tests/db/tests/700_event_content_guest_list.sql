@@ -1,5 +1,5 @@
 -- Event content, Who's going and the organizer's profile. What matters: only the business's organizer writes content, and only on a draft (the switch for Who's going works on a
--- published event too); every list is bounded; Who's going is off until switched on, is only for someone holding a paid ticket, never lists a person who opted out, is blocked, is
+-- published event too); every list is bounded; Who's going is off until switched on, is only for someone holding a paid ticket, lists only a person who turned it on themselves, never one who is blocked, is
 -- private to the viewer, or whose e-mail is not confirmed, never carries an e-mail or a phone, and stops when the event is over.
 begin;
 
@@ -97,6 +97,17 @@ begin
 
   perform tests.assert_eq('closed until the organizer switches it on', tests.going(ann, a_e, p_ann, ev), '(closed)');
   perform tests.assert_eq('the organizer switches it on, published or not', tests.q(org_u, o_e, format($q$public.set_org_event_guest_list(%L, %L, true)$q$, org, ev)), 'true');
+  perform tests.assert_eq('nobody is listed until they turn it on themselves', tests.going(ann, a_e, p_ann, ev), '(none)');
+  perform tests.assert_eq('off by default', tests.q(bob, b_e, format($q$public.guest_list_privacy(%L) ->> 'show'$q$, p_bob)), 'false');
+  perform tests.assert_eq('...for every profile, whenever it was made', (select count(*) from public.site_profiles where on_guest_lists)::int, 0);
+  perform tests.assert_eq('a person turns it on', tests.q(bob, b_e, format($q$public.guest_list_privacy_set(%L, true) ->> 'show'$q$, p_bob)), 'true');
+  perform tests.assert_eq('...and only they are listed', tests.going(ann, a_e, p_ann, ev), 'gbob');
+  perform tests.assert_eq('someone not listed still sees the list', tests.going(bob, b_e, p_bob, ev), '(none)');
+  -- Everyone else turns it on too, so what follows is about the other rules.
+  perform tests.q(ann, a_e, format($q$public.guest_list_privacy_set(%L, true)$q$, p_ann));
+  perform tests.q(cy, c_e, format($q$public.guest_list_privacy_set(%L, true)$q$, p_cy));
+  perform tests.q(dee, d_e, format($q$public.guest_list_privacy_set(%L, true)$q$, p_dee));
+  perform tests.q(eve, e_e, format($q$public.guest_list_privacy_set(%L, true)$q$, p_eve));
   perform tests.assert_eq('a ticket holder sees the others: once each, no private stranger, no unconfirmed e-mail, not themselves', tests.going(ann, a_e, p_ann, ev), 'gbob');
   perform tests.assert_eq('...with the count', tests.q(ann, a_e, format($q$public.event_guest_list(%L, %L) ->> 'count'$q$, p_ann, ev)), '1');
   perform tests.assert_true('...and never an e-mail or a phone', tests.q(ann, a_e, format($q$public.event_guest_list(%L, %L)$q$, p_ann, ev)) !~* '(@content\.example|5550001111|email|phone)');
@@ -109,7 +120,6 @@ begin
   perform tests.assert_eq('an approved follower sees them, first as someone they follow', tests.going(ann, a_e, p_ann, ev), 'gcy,gbob');
   perform tests.assert_eq('...others still do not', tests.going(bob, b_e, p_bob, ev), 'gann');
 
-  perform tests.assert_eq('on by default', tests.q(bob, b_e, format($q$public.guest_list_privacy(%L) ->> 'show'$q$, p_bob)), 'true');
   perform tests.assert_eq('a person can take themselves off', tests.q(bob, b_e, format($q$public.guest_list_privacy_set(%L, false) ->> 'show'$q$, p_bob)), 'false');
   perform tests.assert_eq('...and is not listed', tests.going(ann, a_e, p_ann, ev), 'gcy');
   perform tests.assert_eq('...though they still see the list they have a ticket for', tests.going(bob, b_e, p_bob, ev), 'gann');
