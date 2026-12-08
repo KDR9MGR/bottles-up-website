@@ -34,8 +34,11 @@ import { supabase } from '@/lib/supabase';
 import { uploadEventMedia } from '@/lib/uploadEventMedia';
 import { logAudit } from '@/lib/auditLog';
 import { CONTENT_LIMITS, emptyEventContent, eventContentFrom, eventContentPayload, eventContentProblem, type ItineraryLine } from '@/lib/eventContent';
+import { emptyPrivateAddress, privateAddressArgs, privateAddressFrom, privateAddressProblem } from '@/lib/eventLocation';
+import { isPrivateLocation, loadPrivateAddress, savePrivateAddress } from '@/lib/eventLocationApi';
 import type { Database, EventStatus } from '@/types/database';
 import DateTimePicker from './DateTimePicker';
+import PrivateAddressFields from './PrivateAddressFields';
 
 type EventRow = Database['public']['Tables']['site_events']['Row'];
 type TierRow = Database['public']['Tables']['site_ticket_tiers']['Row'];
@@ -113,6 +116,9 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
   const [dateChangeConfirmOpen, setDateChangeConfirmOpen] = useState(false);
   const [paidOrderCount, setPaidOrderCount] = useState(0);
   const [venueOptions, setVenueOptions] = useState<{ id: string; name: string }[]>([]);
+  const [place, setPlace] = useState(emptyPrivateAddress);
+  // 'unavailable' is a database that has not been given private addresses yet: the section is not shown and nothing about it is sent.
+  const [placeState, setPlaceState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
 
   useEffect(() => {
     supabase
@@ -126,6 +132,14 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
     if (!open) return;
 
     setContent(eventContentFrom(event));
+    setPlace(emptyPrivateAddress);
+    setPlaceState('loading');
+    let closed = false;
+    loadPrivateAddress(event?.id ?? null).then(({ data, error }) => {
+      if (closed) return;
+      setPlace(error ? emptyPrivateAddress : privateAddressFrom(data, toDatetimeLocal));
+      setPlaceState(error ? 'unavailable' : 'ready');
+    });
     if (event) {
       setForm({
         title: event.title,
@@ -177,6 +191,9 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
       setOriginalTierIds([]);
       setPaidOrderCount(0);
     }
+    return () => {
+      closed = true;
+    };
   }, [event, open]);
 
   const isDateLocked = !!event && paidOrderCount > 0 && daysUntil(event.start_date) <= DATE_LOCK_WINDOW_DAYS;
@@ -244,6 +261,17 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
       return;
     }
 
+    // A private event must not be saved before its address is known: that would send the empty public fields over it.
+    if (isPrivateLocation(event) && placeState !== 'ready') {
+      toast({ title: 'Still loading', description: 'The private address has not loaded yet. Try again in a moment.', variant: 'destructive' });
+      return;
+    }
+    const placeProblem = privateAddressProblem(place, form.venue_name, form.venue_id !== 'none', form.start_date);
+    if (placeProblem) {
+      toast({ title: 'Check the private address', description: placeProblem, variant: 'destructive' });
+      return;
+    }
+
     const newlyGatedWithoutCode = tiers.find(
       (t) => t.requiresAccessCode && !t.wasGatedOnLoad && !t.accessCodeInput.trim(),
     );
@@ -294,7 +322,7 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
         title: form.title,
         description: form.description,
         venue_name: form.venue_name,
-        address: form.address || null,
+        address: place.private ? null : form.address || null,
         start_date: new Date(form.start_date).toISOString(),
         end_date: form.end_date ? new Date(form.end_date).toISOString() : null,
         category: form.category || null,
@@ -304,11 +332,13 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
         gallery: form.gallery,
         capacity: totalCapacity || null,
         show_ticket_count: form.show_ticket_count,
-        venue_id: form.venue_id === 'none' ? null : form.venue_id,
+        venue_id: place.private || form.venue_id === 'none' ? null : form.venue_id,
         ...eventContentPayload(content, event),
       };
 
       let eventId = event?.id;
+      // Back to public goes first, or the database refuses the public address below.
+      if (event && isPrivateLocation(event) && !place.private) await savePrivateAddress(privateAddressArgs(event.id, place));
       if (event) {
         const { error } = await supabase.from('site_events').update(payload).eq('id', event.id);
         if (error) throw error;
@@ -318,6 +348,8 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
         if (!data?.id) throw new Error('Failed to create event');
         eventId = data.id;
       }
+
+      if (place.private) await savePrivateAddress(privateAddressArgs(eventId!, place));
 
       const keptIds = new Set(tiers.filter((t) => t.id).map((t) => t.id!));
       const removedIds = originalTierIds.filter((id) => !keptIds.has(id));
@@ -407,9 +439,15 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
             </div>
             <div className="space-y-2">
               <Label>Address</Label>
-              <Input value={form.address} onChange={(e) => updateField('address', e.target.value)} />
+              {place.private ? (
+                <p className="pt-2 text-xs text-gray-500">Private. Set below.</p>
+              ) : (
+                <Input value={form.address} onChange={(e) => updateField('address', e.target.value)} />
+              )}
             </div>
           </div>
+
+          {placeState === 'ready' && <PrivateAddressFields value={place} onChange={setPlace} />}
 
           <div className="space-y-2">
             <Label>Linked VIP Tables Venue (optional)</Label>

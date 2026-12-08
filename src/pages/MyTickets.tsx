@@ -9,11 +9,13 @@ import { supabase } from '@/lib/supabase';
 import { getAuthRedirectBase } from '@/lib/authRedirect';
 import TicketCard, { type TicketCardData } from '@/components/TicketCard';
 import BackLink from '@/components/BackLink';
+import { ticketPlaces } from '@/lib/eventLocationApi';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type OrderRow = {
   ticket_code: string | null;
+  event_id: string | null;
   customer_name: string;
   quantity: number;
   status: string;
@@ -54,16 +56,17 @@ const MyTickets = () => {
     supabase
       .from('site_orders')
       .select(
-        'ticket_code, customer_name, quantity, status, site_ticket_tiers(name), site_events(title, venue_name, start_date)',
+        'ticket_code, event_id, customer_name, quantity, status, site_ticket_tiers(name), site_events(title, venue_name, start_date)',
       )
       .eq('status', 'paid')
       .order('created_at', { ascending: false })
-      .then(({ data }) => {
-        const rows = (data ?? []) as unknown as OrderRow[];
+      .then(async ({ data }) => {
+        const rows = ((data ?? []) as unknown as OrderRow[]).filter((row) => row.ticket_code);
+        const places = await ticketPlaces(rows.map((row) => row.event_id));
         setTickets(
           rows
-            .filter((row) => row.ticket_code)
             .map((row) => ({
+              place: places.get(row.event_id ?? ''),
               ticketCode: row.ticket_code as string,
               customerName: row.customer_name,
               quantity: row.quantity,

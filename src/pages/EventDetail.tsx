@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { isPrivateLocation } from '@/lib/eventLocationApi';
 import BookingDialog from '@/components/BookingDialog';
 import Lightbox from '@/components/Lightbox';
 import type { EventWithTiers } from '@/components/PopularEvents';
@@ -176,6 +177,7 @@ const EventDetail = () => {
               <span>
                 {event.venue_name}
                 {event.address ? `, ${event.address}` : ''}
+                {isPrivateLocation(event) && <span className="block text-sm text-gray-400">Ticket holders get the address before the event.</span>}
               </span>
             </div>
             <div className="flex items-center gap-2">
