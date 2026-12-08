@@ -670,7 +670,7 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
               <div>
                 <Label className="text-xs">"Who's going"</Label>
                 <p className="text-xs text-gray-500">
-                  Ticket holders can see other ticket holders' profiles. Only works while the social side of the app is switched on.
+                  Ticket holders can see the other ticket holders who chose to be shown. Only works while the social side of the app is switched on.
                 </p>
               </div>
               <Switch aria-label="Who's going" checked={content.guestList} onCheckedChange={(checked) => setContent((prev) => ({ ...prev, guestList: checked }))} />

@@ -4,7 +4,7 @@
 --     The organizer's save and list functions gain these. The rule is unchanged: an organizer changes DRAFTS; a published event's content is BottlesUp's.
 --   * Who's going is off for every event until its organizer turns it on (a published event too: it is a switch, not content).
 --     Only someone holding a paid ticket sees it. It lists personal profiles of other ticket holders: matched by a CONFIRMED account e-mail, never showing an e-mail or a phone;
---     not people who turned "show me on guest lists" off, not a blocked pair, a private profile only to its approved followers, and nothing once the event is over.
+--     only people who turned "show me on guest lists" on (it is off for everyone until they do), not a blocked pair, a private profile only to its approved followers, and nothing once the event is over.
 --   * The organizer on an event page links to the business's own social profile (the event group profile), when it has one. No second set of tables.
 
 -- Replaces live functions, so it first checks that each is exactly the version it was written against (20261013100000_organizer_events.sql).
@@ -40,7 +40,8 @@ alter table public.site_events
   add column guest_list_enabled boolean not null default false,
   add constraint site_events_itinerary_is_list check (jsonb_typeof(itinerary) = 'array');
 
-alter table public.site_profiles add column on_guest_lists boolean not null default true;
+-- Opt-in: nobody is listed until they turn it on themselves.
+alter table public.site_profiles add column on_guest_lists boolean not null default false;
 
 -- ---------------------------------------------------------------------------
 -- 1. Reading what an organizer sends (internal)
