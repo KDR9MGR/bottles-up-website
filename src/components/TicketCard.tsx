@@ -1,5 +1,6 @@
 import { QRCodeSVG } from 'qrcode.react';
-import { Calendar, MapPin } from 'lucide-react';
+import { Calendar, MapPin, Navigation } from 'lucide-react';
+import { mapsLink } from '@/lib/eventLocation';
 
 export interface TicketCardData {
   ticketCode: string;
@@ -9,6 +10,8 @@ export interface TicketCardData {
   venueName: string;
   startDate: string;
   tierName: string;
+  /** A private event's address, or when it will appear. */
+  place?: { address: string } | { note: string };
 }
 
 const TicketCard = ({ ticket, label = 'BottlesUp E-Ticket' }: { ticket: TicketCardData; label?: string }) => {
@@ -31,6 +34,18 @@ const TicketCard = ({ ticket, label = 'BottlesUp E-Ticket' }: { ticket: TicketCa
             <div className="flex items-center gap-2">
               <MapPin className="h-4 w-4 text-primary" />
               <span>{ticket.venueName}</span>
+            </div>
+          )}
+          {ticket.place && (
+            <div className="flex items-start gap-2">
+              <Navigation className="mt-0.5 h-4 w-4 text-primary" />
+              {'address' in ticket.place ? (
+                <a href={mapsLink(ticket.place.address)} target="_blank" rel="noreferrer" className="text-white underline">
+                  {ticket.place.address}
+                </a>
+              ) : (
+                <span>{ticket.place.note}</span>
+              )}
             </div>
           )}
           {ticket.startDate && (
