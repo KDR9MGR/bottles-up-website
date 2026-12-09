@@ -10,13 +10,15 @@ import {
   CmsMoneyError, REFUND_STATUS_LABELS, dollars, fetchRefundPolicies, fetchRefundRequests, formatWhen, processOnlineRefund,
   type RefundPolicyRow, type RefundRequestRow,
 } from '@/lib/cmsMoney';
+import TicketRefundRequests from '@/cms/components/TicketRefundRequests';
+import { fetchTicketRefundRequests, type TicketRefundRow } from '@/lib/ticketRefunds';
 
 const STATUS_STYLE: Record<RefundRequestRow['status'], 'default' | 'secondary' | 'destructive' | 'outline'> = {
   requested: 'secondary', approved: 'default', declined: 'outline', processing: 'default', completed: 'outline', failed: 'destructive',
 };
 
 /**
- * Refunds, as the venues decide them. A venue sets its own refund policy (deadlines and percentages) in the BottlesUp Business app, a guest or a manager asks, and a manager
+ * Two kinds of refund. TICKETS: the buyer asks in the app and BottlesUp decides (the "Tickets" tab). TABLES, as the venues decide them. A venue sets its own refund policy (deadlines and percentages) in the BottlesUp Business app, a guest or a manager asks, and a manager
  * approves or declines. This page lets BottlesUp watch all of it, and do the one thing only BottlesUp does: return an APPROVED online payment through Stripe. Money paid back at
  * the club (cash, the venue's own terminal) is recorded by the venue in the app and never appears as something to process here.
  */
@@ -28,6 +30,22 @@ const Refunds = () => {
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<RefundRequestRow | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tickets, setTickets] = useState<TicketRefundRow[] | null>(null);
+  const [ticketError, setTicketError] = useState<string | null>(null);
+
+  // Loaded on their own, so that a problem with one kind never hides the other.
+  const loadTickets = useCallback(async () => {
+    try {
+      setTickets(await fetchTicketRefundRequests());
+      setTicketError(null);
+    } catch (err) {
+      setTickets([]);
+      setTicketError(err instanceof CmsMoneyError ? err.message : 'The ticket requests could not be loaded.');
+    }
+  }, []);
+
+  useEffect(() => { void loadTickets(); }, [loadTickets]);
+  const waiting = tickets?.filter((t) => t.status === 'requested').length ?? 0;
 
   const load = useCallback(async () => {
     try {
@@ -61,14 +79,15 @@ const Refunds = () => {
     <div>
       <h1 className="mb-2 text-2xl font-bold text-white">Refunds</h1>
       <p className="mb-6 max-w-2xl text-sm text-gray-400">
-        Venues set their own refund policy and decide each request in the BottlesUp Business app. Here you can see all of them, and return the approved online payments
-        through Stripe. A refund paid back at the club is recorded by the venue and is only shown here.
+        Table bookings: venues set their own refund policy and decide each request in the BottlesUp Business app; here you see all of them and return the approved online payments
+        through Stripe. A refund paid back at the club is recorded by the venue and is only shown here. Tickets: BottlesUp decides, under the Tickets tab.
       </p>
       {error && <div className="mb-4 rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-300">{error}</div>}
 
       <Tabs defaultValue="requests">
         <TabsList>
-          <TabsTrigger value="requests">Requests</TabsTrigger>
+          <TabsTrigger value="requests">Table bookings</TabsTrigger>
+          <TabsTrigger value="tickets">Tickets{waiting > 0 ? ` (${waiting} waiting)` : ''}</TabsTrigger>
           <TabsTrigger value="policies">Policies by venue</TabsTrigger>
         </TabsList>
 
@@ -116,6 +135,11 @@ const Refunds = () => {
               </Table>
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="tickets" className="mt-4">
+          {ticketError && <div className="mb-4 rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-300">{ticketError}</div>}
+          <TicketRefundRequests rows={tickets} onChanged={() => void loadTickets()} />
         </TabsContent>
 
         <TabsContent value="policies" className="mt-4">
