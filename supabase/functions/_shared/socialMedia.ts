@@ -56,3 +56,14 @@ export async function removeProfileFolders(storage: StorageLike, profileIds: str
   }
   return { removed, failed };
 }
+
+/** The public `media` bucket is where a person's own picture lives (the customer app's Edit profile and setup walkthrough put it in a folder named after the account). */
+export const AVATAR_BUCKET = 'media';
+
+/** The folder of a person's own pictures in the `media` bucket. Only ever built from the id of the signed-in caller. */
+export const avatarFolder = (userId: string) => `profiles/users/${userId}`;
+
+/** Removes the pictures a person uploaded for themselves. A person with none is zero, not a failure. */
+export function removeAvatarFolder(storage: StorageLike, userId: string): Promise<number> {
+  return removeFolder(storage, avatarFolder(userId));
+}

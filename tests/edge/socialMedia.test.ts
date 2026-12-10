@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  LIST_PAGE, MAX_PER_RUN, REMOVE_BATCH, chunk, removeFolder, removePaths, removeProfileFolders, type StorageLike,
+  AVATAR_BUCKET, LIST_PAGE, MAX_PER_RUN, REMOVE_BATCH, avatarFolder, chunk, removeAvatarFolder, removeFolder, removePaths, removeProfileFolders, type StorageLike,
 } from '../../supabase/functions/_shared/socialMedia.ts';
 
 /** A bucket held in memory: folders of files, listed a page at a time, removed by full path. */
@@ -105,5 +105,23 @@ describe('the folders of a person\'s profiles', () => {
   it('no profiles is nothing to do', async () => {
     const { storage } = bucket(['pa/1.jpg']);
     expect(await removeProfileFolders(storage, [])).toEqual({ removed: 0, failed: 0 });
+  });
+});
+
+describe('the pictures a person uploaded for themselves', () => {
+  it('are in the media bucket, in a folder named after the account (where the customer app puts them)', () => {
+    expect(AVATAR_BUCKET).toBe('media');
+    expect(avatarFolder('u1')).toBe('profiles/users/u1');
+  });
+
+  it('removes every picture in that person\'s folder and nothing else', async () => {
+    const { storage, present } = bucket(['profiles/users/u1/a.jpg', 'profiles/users/u1/b.jpg', 'profiles/users/u2/c.jpg', 'vendors/v1/logo.png']);
+    expect(await removeAvatarFolder(storage, 'u1')).toBe(2);
+    expect([...present].sort()).toEqual(['profiles/users/u2/c.jpg', 'vendors/v1/logo.png']);
+  });
+
+  it('a person with no picture is zero', async () => {
+    const { storage } = bucket(['profiles/users/u2/c.jpg']);
+    expect(await removeAvatarFolder(storage, 'u1')).toBe(0);
   });
 });
