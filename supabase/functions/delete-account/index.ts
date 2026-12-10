@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeadersFor, handleOptions } from '../_shared/cors.ts';
-import { removeProfileFolders } from '../_shared/socialMedia.ts';
+import { AVATAR_BUCKET, removeAvatarFolder, removeProfileFolders } from '../_shared/socialMedia.ts';
 
 // Deletes the caller's own account - and only their own. The caller's JWT is
 // resolved to a user id via a client scoped to their Authorization header
@@ -64,6 +64,14 @@ Deno.serve(async (req: Request) => {
     } catch (error) {
       console.error('delete-account: could not remove the files (the sweep will)', error);
     }
+  }
+
+  // The person's own picture is a file in the public `media` bucket (profiles/users/<id>/), and a public file stays open to anyone who has its address until it is removed. The folder is
+  // named by the id from the caller's own sign-in, never by anything in the request. Best effort, for the same reason as above, and apart from it so one failing does not skip the other.
+  try {
+    await removeAvatarFolder(admin.storage.from(AVATAR_BUCKET), userId);
+  } catch (error) {
+    console.error('delete-account: could not remove the profile picture', error);
   }
 
   return json({ success: true });

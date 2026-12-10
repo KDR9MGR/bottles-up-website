@@ -11,6 +11,8 @@ let listings: Record<string, string[]>;
 let profilesOfUser: { id: string }[] | null;
 let deleteUserError: unknown;
 let removeError: unknown;
+let removeErrorBucket: string | null;
+let listed: string[];
 
 beforeAll(async () => {
   (globalThis as any).Deno = {
@@ -30,6 +32,8 @@ beforeEach(() => {
   profilesOfUser = [{ id: 'pa' }, { id: 'pb' }];
   deleteUserError = null;
   removeError = null;
+  removeErrorBucket = null;
+  listed = [];
   const caller = { auth: { getUser: vi.fn(async () => ({ data: { user: { id: 'u1' } }, error: null })) } };
   const admin = {
     from: (table: string) => ({
@@ -39,12 +43,12 @@ beforeEach(() => {
     auth: { admin: { deleteUser: vi.fn(async () => { order.push('delete sign-in'); return { error: deleteUserError }; }) } },
     storage: {
       from: (bucket: string) => ({
-        list: async (folder: string) => ({ data: (listings[folder] ?? []).map((name) => ({ name })), error: null }),
+        list: async (folder: string) => { listed.push(`${bucket}:${folder}`); return { data: (listings[folder] ?? []).map((name) => ({ name })), error: null }; },
         remove: async (paths: string[]) => {
           order.push(`remove files from ${bucket}`);
-          if (removeError) throw removeError;
+          if (removeError && (removeErrorBucket === null || removeErrorBucket === bucket)) throw removeError;
           removed.push(paths);
-          for (const p of paths) { const [f, n] = p.split('/'); listings[f] = (listings[f] ?? []).filter((x) => x !== n); }
+          for (const p of paths) { const at = p.lastIndexOf('/'); const f = p.slice(0, at); const n = p.slice(at + 1); listings[f] = (listings[f] ?? []).filter((x) => x !== n); }
           return { error: null };
         },
       }),
@@ -86,12 +90,57 @@ describe('deleting an account', () => {
     expect((await post()).status).toBe(200);
   });
 
-  it('keeps the files when the account could not be deleted', async () => {
+  it('keeps the files and the pictures when the account could not be deleted', async () => {
+    listings['profiles/users/u1'] = ['me.jpg'];
     deleteUserError = { message: 'cannot' };
     const res = await post();
     expect(res.status).toBe(500);
     expect(removed).toEqual([]);
     expect(order).not.toContain('remove files from social-media');
+    expect(order).not.toContain('remove files from media');
+  });
+
+  it('removes the person\'s own pictures from the media bucket, after the account is gone', async () => {
+    listings['profiles/users/u1'] = ['1700000000.jpg', 'older.jpg'];
+    listings['profiles/users/u2'] = ['theirs.jpg'];
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(removed.flat().filter((p) => p.startsWith('profiles/')).sort()).toEqual(['profiles/users/u1/1700000000.jpg', 'profiles/users/u1/older.jpg']);
+    expect(listings['profiles/users/u2']).toEqual(['theirs.jpg']);
+    expect(order.indexOf('remove files from media')).toBeGreaterThan(order.indexOf('delete sign-in'));
+  });
+
+  it('looks in the folder of the caller\'s own sign-in, never one named in the request', async () => {
+    listings['profiles/users/someone-else'] = ['x.jpg'];
+    await handler(new Request('https://fn.test/delete-account', { method: 'POST', headers: { Authorization: 'Bearer user-jwt' }, body: JSON.stringify({ user_id: 'someone-else' }) }));
+    expect(listed).toContain('media:profiles/users/u1');
+    expect(listed.join('|')).not.toContain('someone-else');
+    expect(listings['profiles/users/someone-else']).toEqual(['x.jpg']);
+  });
+
+  it('a person with no picture has none to remove, and still goes', async () => {
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(listed).toContain('media:profiles/users/u1');
+    expect(order).not.toContain('remove files from media');
+  });
+
+  it('a picture that cannot be removed does not make the deletion look like it failed, and the files still go', async () => {
+    listings['profiles/users/u1'] = ['me.jpg'];
+    removeError = new Error('storage down');
+    removeErrorBucket = 'media';
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+    expect(removed.flat().sort()).toEqual(['pa/1.jpg', 'pa/2.mp4', 'pb/3.jpg']);
+  });
+
+  it('files that cannot be removed do not stop the pictures going', async () => {
+    listings['profiles/users/u1'] = ['me.jpg'];
+    removeError = new Error('storage down');
+    removeErrorBucket = 'social-media';
+    expect((await post()).status).toBe(200);
+    expect(removed.flat()).toEqual(['profiles/users/u1/me.jpg']);
   });
 
   it('a failure removing files does not make the deletion look like it failed', async () => {
