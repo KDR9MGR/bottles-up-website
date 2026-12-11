@@ -276,10 +276,10 @@ const PrivacyPolicy = () => {
             <h2 className="text-2xl font-semibold mb-4 text-white">13. Contact Information</h2>
             <p className="mb-4">For privacy-related questions or requests:</p>
             <div className="space-y-2">
-              <p><span className="text-white font-medium">Email:</span> <a href="mailto:privacy@bottlesup.com" className="text-orange-500 hover:underline">privacy@bottlesup.com</a></p>
+              <p><span className="text-white font-medium">Email:</span> <a href="mailto:privacy@bottlesupapp.com" className="text-orange-500 hover:underline">privacy@bottlesupapp.com</a></p>
               <p><span className="text-white font-medium">Phone:</span> +1-800-BOTTLES</p>
               <p><span className="text-white font-medium">Mail:</span> Bottles Up Privacy Team, 123 Main Street, New York, NY 10001</p>
-              <p><span className="text-white font-medium">Data Protection Officer:</span> <a href="mailto:dpo@bottlesup.com" className="text-orange-500 hover:underline">dpo@bottlesup.com</a></p>
+              <p><span className="text-white font-medium">Data Protection Officer:</span> <a href="mailto:dpo@bottlesupapp.com" className="text-orange-500 hover:underline">dpo@bottlesupapp.com</a></p>
             </div>
           </section>
         </div>
