@@ -2,7 +2,7 @@ User-agent: *
 Allow: /
 
 # Sitemaps
-Sitemap: https://bottlesup.to/sitemap.xml
+Sitemap: https://www.bottlesupapp.com/sitemap.xml
 
 # Disallow paths that shouldn't be indexed
 Disallow: /api/
