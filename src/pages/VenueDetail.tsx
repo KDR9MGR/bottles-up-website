@@ -7,6 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { supabase } from '@/lib/supabase';
+import { notOver } from '@/lib/eventDates';
+import { mapsLink } from '@/lib/eventLocation';
+import VenueEvents, { type VenueEvent } from '@/components/VenueEvents';
+import VenueGoodToKnow from '@/components/VenueGoodToKnow';
 import TableBookingDialog from '@/components/TableBookingDialog';
 import VenueFloorPlanPicker from '@/components/VenueFloorPlanPicker';
 import Lightbox from '@/components/Lightbox';
@@ -29,6 +33,7 @@ const VenueDetail = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const [venue, setVenue] = useState<VenueWithNested | null>(null);
+  const [events, setEvents] = useState<VenueEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [previewTable, setPreviewTable] = useState<TableTypeRow | null>(null);
   const [previewInitialDate, setPreviewInitialDate] = useState<Date | undefined>(undefined);
@@ -62,6 +67,17 @@ const VenueDetail = () => {
 
       setVenue(data as VenueWithNested | null);
       setLoading(false);
+
+      // Loaded after the venue: a list that cannot be read only leaves the section off.
+      setEvents([]);
+      if (!data) return;
+      const coming = await supabase
+        .from('site_events')
+        .select('id, slug, title, cover_image_url, start_date, end_date')
+        .eq('venue_id', data.id)
+        .eq('status', 'published')
+        .order('start_date', { ascending: true });
+      setEvents(notOver((coming.data as VenueEvent[] | null) ?? []));
     };
 
     loadVenue();
@@ -175,6 +191,9 @@ const VenueDetail = () => {
             <div className="mt-4 flex items-center gap-2 text-gray-300">
               <MapPin className="h-4 w-4 text-primary" />
               <span>{venue.address}</span>
+              <a href={mapsLink(`${venue.name}, ${venue.address}`)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                Directions
+              </a>
             </div>
           )}
 
@@ -234,6 +253,10 @@ const VenueDetail = () => {
                 </div>
               </div>
             )}
+
+            <VenueGoodToKnow hours={venue.hours_note} dressCode={venue.dress_code} phone={venue.phone} website={venue.website_url} />
+
+            <VenueEvents venueName={venue.name} events={events} />
           </div>
 
           {!hasFloorPlan && (
