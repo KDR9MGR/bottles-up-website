@@ -4,6 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Calendar, MapPin, Info } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { notOver } from '@/lib/eventDates';
 import type { Database } from '@/types/database';
 import BookingDialog from './BookingDialog';
 import Reveal from '@/components/motion/Reveal';
@@ -32,7 +33,7 @@ const PopularEvents = () => {
       .eq('status', 'published')
       .order('start_date', { ascending: true })
       .then(({ data }) => {
-        setEvents((data as EventWithTiers[]) ?? []);
+        setEvents(notOver((data as EventWithTiers[]) ?? []));
         setLoading(false);
       });
   }, []);

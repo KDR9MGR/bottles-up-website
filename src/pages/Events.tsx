@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Calendar, MapPin, Info, Search, ShieldCheck, Sparkles, Ticket } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { isThisWeekend, notOver } from '@/lib/eventDates';
 import BookingDialog from '@/components/BookingDialog';
 import type { EventWithTiers } from '@/components/PopularEvents';
 import Reveal from '@/components/motion/Reveal';
@@ -23,11 +24,16 @@ const formatPriceFrom = (tiers: EventWithTiers['ticket_tiers']) => {
   return Math.min(...tiers.map((t) => t.price_cents));
 };
 
+const chip = (on: boolean) =>
+  `rounded-full px-4 py-2 text-sm font-medium transition-colors ${on ? 'bg-gradient-orange text-black' : 'border border-border text-gray-300 hover:border-primary/50'}`;
+
 const Events = () => {
   const [events, setEvents] = useState<EventWithTiers[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [weekendOnly, setWeekendOnly] = useState(false);
+  const [activeVenue, setActiveVenue] = useState<string | null>(null);
   const [bookingEvent, setBookingEvent] = useState<EventWithTiers | null>(null);
 
   useEffect(() => {
@@ -37,7 +43,7 @@ const Events = () => {
       .eq('status', 'published')
       .order('start_date', { ascending: true })
       .then(({ data }) => {
-        setEvents((data as EventWithTiers[]) ?? []);
+        setEvents(notOver((data as EventWithTiers[]) ?? []));
         setLoading(false);
       });
   }, []);
@@ -54,6 +60,10 @@ const Events = () => {
     return Array.from(set);
   }, [events]);
 
+  // Chips for a handful of venues; with more than that the search box does the job.
+  const venueNames = useMemo(() => Array.from(new Set(events.map((e) => e.venue_name).filter(Boolean))), [events]);
+  const venueChips = venueNames.length > 1 && venueNames.length <= 8 ? venueNames : [];
+
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return events.filter((event) => {
@@ -63,9 +73,14 @@ const Events = () => {
         !term ||
         event.title.toLowerCase().includes(term) ||
         event.venue_name.toLowerCase().includes(term);
-      return matchesCategory && matchesSearch;
+      return (
+        matchesCategory &&
+        matchesSearch &&
+        (!weekendOnly || isThisWeekend(event.start_date)) &&
+        (!activeVenue || event.venue_name === activeVenue)
+      );
     });
-  }, [events, search, activeCategory]);
+  }, [events, search, activeCategory, weekendOnly, activeVenue]);
 
   const heroImages = events.filter((e) => e.cover_image_url).slice(0, 4);
 
@@ -140,6 +155,19 @@ const Events = () => {
           </div>
         )}
 
+        {events.length > 0 && (
+          <div className="mb-6 flex flex-wrap gap-2">
+            <button type="button" aria-pressed={weekendOnly} onClick={() => setWeekendOnly((on) => !on)} className={chip(weekendOnly)}>
+              This weekend
+            </button>
+            {venueChips.map((name) => (
+              <button key={name} type="button" aria-pressed={activeVenue === name} onClick={() => setActiveVenue((prev) => (prev === name ? null : name))} className={chip(activeVenue === name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="relative mb-10 max-w-md">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
           <Input
@@ -160,7 +188,9 @@ const Events = () => {
         {loading ? (
           <div className="text-center text-gray-400">Loading...</div>
         ) : filtered.length === 0 ? (
-          <div className="text-center text-gray-400">No events match that search - try a different term or category.</div>
+          <div className="text-center text-gray-400">
+            {events.length === 0 ? 'No upcoming events yet - check back soon.' : 'No events match those filters - try a different search or filter.'}
+          </div>
         ) : (
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {filtered.map((event, index) => {
