@@ -4,6 +4,7 @@ import { corsHeadersFor, handleOptions, isPreviewOrLocalOrigin } from '../_share
 import { validatePromoCode } from '../_shared/promoCode.ts';
 import { validateTierAccessCode } from '../_shared/tierAccessCode.ts';
 import { saleWindowBlock } from '../_shared/saleWindow.ts';
+import { isEventOver } from '../_shared/eventOver.ts';
 
 Deno.serve(async (req: Request) => {
   const preflight = handleOptions(req);
@@ -58,7 +59,7 @@ Deno.serve(async (req: Request) => {
     // Re-read the tier + event server-side. The client never gets to say what the price is.
     const { data: tier, error: tierError } = await supabase
       .from('site_ticket_tiers')
-      .select('*, events:site_events!inner(id, title, status, venue_id)')
+      .select('*, events:site_events!inner(id, title, status, venue_id, start_date, end_date)')
       .eq('id', tier_id)
       .eq('event_id', event_id)
       .single();
@@ -68,6 +69,10 @@ Deno.serve(async (req: Request) => {
     }
     if (tier.events.status !== 'published') {
       return json({ error: 'This event is not currently on sale' }, 400);
+    }
+    // A finished event stays published, and a ticket type need not have a sales end, so the event's own dates are checked too.
+    if (isEventOver(tier.events)) {
+      return json({ error: 'This event has ended. Tickets are no longer on sale.', code: 'event_ended' }, 409);
     }
     // The ticket type's own sales window (an organizer may set a start and an end). Checked here, from the row just read, so a client cannot buy outside it
     // by calling this function directly; the apps only show it.
