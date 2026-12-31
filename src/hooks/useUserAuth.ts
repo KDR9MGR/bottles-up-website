@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 
 export interface UserProfile {
   id: string;
@@ -143,7 +144,7 @@ export async function userUploadAvatar(userId: string, file: File): Promise<stri
 // auth.admin.deleteUser, which the browser can never hold).
 export async function userDeleteAccount() {
   const { data, error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
-  if (error) throw error;
+  if (error) throw new Error(await functionErrorMessage(error));
   if (data?.error) throw new Error(data.error);
 }
 

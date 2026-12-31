@@ -1,6 +1,7 @@
 // The CMS's money pages (Refunds, Discounts, Payouts): what the database functions return, turned into plain shapes, and the few pure helpers the pages share.
 // Every call goes through a database function that checks the caller is a BottlesUp admin (is_cms_admin); the page never writes to a table.
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 
 export class CmsMoneyError extends Error {}
 
@@ -102,14 +103,7 @@ export async function fetchRefundPolicies(): Promise<RefundPolicyRow[]> {
 
 export async function processOnlineRefund(requestId: string, bookingId: string): Promise<void> {
   const { data, error } = await supabase.functions.invoke('refund-table-booking-payment', { body: { booking_id: bookingId, refund_type: 'online', request_id: requestId } });
-  if (error) {
-    let message = 'The refund could not be processed.';
-    try {
-      const body = await (error as { context?: Response }).context?.json();
-      if (body?.error) message = String(body.error);
-    } catch { /* keep the fixed sentence */ }
-    throw new CmsMoneyError(message);
-  }
+  if (error) throw new CmsMoneyError(await functionErrorMessage(error, 'The refund could not be processed.'));
   if (data && typeof data === 'object' && 'error' in data && data.error) throw new CmsMoneyError(String((data as { error: unknown }).error));
 }
 

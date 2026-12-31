@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 import { formatWeekday } from '@/lib/bookingNight';
 import BackLink from '@/components/BackLink';
 
@@ -101,7 +102,7 @@ const BookingByCode = () => {
         },
       });
       if (error || data?.error) {
-        throw new Error(data?.error ?? error?.message ?? 'Could not send guest tickets');
+        throw new Error(data?.error ?? (await functionErrorMessage(error)));
       }
       const sentCount = (data.results as { sent: boolean }[]).filter((r) => r.sent).length;
       toast({
@@ -129,7 +130,7 @@ const BookingByCode = () => {
         body: { confirmation_code: code, action: 'resend', guest_id: guestId },
       });
       if (error || data?.error) {
-        throw new Error(data?.error ?? error?.message ?? 'Could not resend that ticket');
+        throw new Error(data?.error ?? (await functionErrorMessage(error)));
       }
       toast({ title: 'Ticket resent' });
       await load();

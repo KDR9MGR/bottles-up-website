@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 
 async function authHeader(): Promise<Record<string, string> | undefined> {
   const { data } = await supabase.auth.getSession();
@@ -18,7 +19,7 @@ export async function cancelBottleLine(
     body: { bottle_line_id: bottleLineId, reason },
     headers: await authHeader(),
   });
-  if (error) throw error;
+  if (error) throw new Error(await functionErrorMessage(error));
   if (data?.error) throw new Error(data.error);
   return {
     refundSuggested: !!data.refund_suggested,
@@ -33,7 +34,7 @@ export async function cancelTableBooking(bookingId: string, reason: string): Pro
     body: { booking_id: bookingId, reason },
     headers: await authHeader(),
   });
-  if (error) throw error;
+  if (error) throw new Error(await functionErrorMessage(error));
   if (data?.error) throw new Error(data.error);
   return { refundSuggested: !!data.refund_suggested };
 }
@@ -50,7 +51,7 @@ export async function flagBottleUnavailable(opts: {
     body: { bottle_line_id: opts.bottleLineId, reason: opts.reason, replacement_bottle_id: opts.replacementBottleId ?? null },
     headers: await authHeader(),
   });
-  if (error) throw error;
+  if (error) throw new Error(await functionErrorMessage(error));
   if (data?.error) throw new Error(data.error);
   return { substitutionId: data.substitution_id, emailSent: !!data.email_sent };
 }
@@ -73,7 +74,7 @@ export interface BottleSubstitutionLookup {
 
 export async function lookupBottleSubstitution(token: string): Promise<BottleSubstitutionLookup> {
   const { data, error } = await supabase.functions.invoke('lookup-bottle-substitution', { body: { token } });
-  if (error) throw error;
+  if (error) throw new Error(await functionErrorMessage(error));
   return data as BottleSubstitutionLookup;
 }
 
@@ -84,7 +85,7 @@ export async function respondToBottleSubstitution(opts: {
   const { data, error } = await supabase.functions.invoke('respond-bottle-substitution', {
     body: { token: opts.token, action: opts.action },
   });
-  if (error) throw error;
+  if (error) throw new Error(await functionErrorMessage(error));
   return data;
 }
 
@@ -112,7 +113,7 @@ export async function refundBookingPayment(opts: {
     },
     headers: await authHeader(),
   });
-  if (error) throw error;
+  if (error) throw new Error(await functionErrorMessage(error));
   if (data?.error) throw new Error(data.error);
   return { refundId: data.refund_id, newAmountPaidCents: data.new_amount_paid_cents };
 }

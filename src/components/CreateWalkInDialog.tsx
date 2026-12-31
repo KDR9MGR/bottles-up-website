@@ -20,6 +20,7 @@ import {
 import { Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 import type { Database } from '@/types/database';
 
 type VenueRow = Database['public']['Tables']['site_venues']['Row'];
@@ -113,7 +114,7 @@ const CreateWalkInDialog = ({ open, onOpenChange, onCreated }: CreateWalkInDialo
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
 
-      if (error) throw error;
+      if (error) throw new Error(await functionErrorMessage(error));
       if (result?.error) throw new Error(result.error);
 
       toast({ title: 'Walk-in tab opened', description: `Confirmation ${result.confirmation_code}` });

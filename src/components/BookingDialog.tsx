@@ -19,6 +19,7 @@ import {
 import { Tag, X, Loader2, Lock, Unlock } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 import { defaultTierId, saleLabel } from '@/lib/saleWindow';
 import type { EventWithTiers } from './PopularEvents';
 
@@ -107,7 +108,7 @@ const BookingDialog = ({ event, open, onOpenChange, initialTierId }: BookingDial
       const { data, error } = await supabase.functions.invoke('validate-tier-access-code', {
         body: { tier_id: selectedTier.id, code: accessCodeInput },
       });
-      if (error) throw error;
+      if (error) throw new Error(await functionErrorMessage(error, 'Could not validate access code'));
       if (!data?.valid) {
         setAccessCodeError(data?.message ?? 'Incorrect access code');
         return;
@@ -137,7 +138,7 @@ const BookingDialog = ({ event, open, onOpenChange, initialTierId }: BookingDial
           subtotal_cents: fullAmountCents,
         },
       });
-      if (error) throw error;
+      if (error) throw new Error(await functionErrorMessage(error, 'Could not validate promo code'));
       if (!data?.valid) {
         setPromoError(data?.message ?? 'Invalid promo code');
         return;
@@ -195,7 +196,7 @@ const BookingDialog = ({ event, open, onOpenChange, initialTierId }: BookingDial
         },
       });
 
-      if (error) throw error;
+      if (error) throw new Error(await functionErrorMessage(error));
       if (data?.error) throw new Error(data.error);
       if (!data?.url) throw new Error('No checkout URL returned');
 

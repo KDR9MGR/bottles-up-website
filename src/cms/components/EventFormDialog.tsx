@@ -31,6 +31,7 @@ import {
 import { Trash2, Plus } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 import { uploadEventMedia } from '@/lib/uploadEventMedia';
 import { logAudit } from '@/lib/auditLog';
 import { CONTENT_LIMITS, emptyEventContent, eventContentFrom, eventContentPayload, eventContentProblem, type ItineraryLine } from '@/lib/eventContent';
@@ -388,7 +389,7 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
             body: { tier_id: savedTierId, code: tier.accessCodeInput.trim() },
             headers: token ? { Authorization: `Bearer ${token}` } : undefined,
           });
-          if (codeError) throw codeError;
+          if (codeError) throw new Error(await functionErrorMessage(codeError));
         }
       }
 
@@ -402,7 +403,7 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
       onSaved();
       onOpenChange(false);
     } catch (error) {
-      toast({ title: 'Failed to save event', description: String(error), variant: 'destructive' });
+      toast({ title: 'Failed to save event', description: error instanceof Error ? error.message : String(error), variant: 'destructive' });
     } finally {
       setSaving(false);
     }

@@ -48,8 +48,8 @@ const BottleSubstitutionConfirm = () => {
         return;
       }
       setStatus(action === 'approve' ? 'approved' : 'declined');
-    } catch {
-      toast({ title: 'Could not submit', description: 'Please try again.', variant: 'destructive' });
+    } catch (err) {
+      toast({ title: 'Could not submit', description: err instanceof Error ? err.message : 'Please try again.', variant: 'destructive' });
     } finally {
       setSubmitting(false);
     }
