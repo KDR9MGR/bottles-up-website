@@ -372,6 +372,42 @@ allow_dynamic_registration = false
 [functions.site-stripe-webhook]
 verify_jwt = false
 
+# A deploy takes each function's JWT check from this file, and turns it ON for a function that is not listed. These are OFF on the
+# live project (read 31 Dec 2026), so they are recorded here to stay that way. It records what is live, not a review of whether
+# each one should be open.
+[functions.flag-bottle-unavailable]
+verify_jwt = false
+
+[functions.lookup-bottle-substitution]
+verify_jwt = false
+
+[functions.lookup-club-payment]
+verify_jwt = false
+
+[functions.lookup-order-context]
+verify_jwt = false
+
+[functions.manage-guest-tickets]
+verify_jwt = false
+
+[functions.resend-table-booking-email]
+verify_jwt = false
+
+[functions.respond-club-payment]
+verify_jwt = false
+
+[functions.send-club-payment-confirmation]
+verify_jwt = false
+
+[functions.site-create-checkout-session]
+verify_jwt = false
+
+[functions.validate-promo-code]
+verify_jwt = false
+
+[functions.validate-tier-access-code]
+verify_jwt = false
+
 [edge_runtime]
 enabled = true
 # Supported request policies: `oneshot`, `per_worker`.
