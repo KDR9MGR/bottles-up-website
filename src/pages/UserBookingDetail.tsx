@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 import { useUserAuth } from '@/hooks/useUserAuth';
 import Header from '@/components/Header';
 import AddBottlesDialog from '@/components/AddBottlesDialog';
@@ -224,7 +225,7 @@ export default function UserBookingDetail() {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (error || result?.error) {
-        toast({ title: 'Could not send code', description: result?.error ?? error?.message, variant: 'destructive' });
+        toast({ title: 'Could not send code', description: result?.error ?? (await functionErrorMessage(error)), variant: 'destructive' });
         return;
       }
       setCodeSentTo(result.email_preview ?? null);

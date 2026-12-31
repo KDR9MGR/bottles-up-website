@@ -31,6 +31,7 @@ import { Input } from '@/components/ui/input';
 import { Mail, RefreshCw, Ban, Trash2, Search, Eye } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 import { logAudit } from '@/lib/auditLog';
 import { cancelTableBooking } from '@/lib/bottleExceptions';
 import { sessionMode, type PaymentModeFilter } from '../lib/paymentMode';
@@ -125,7 +126,7 @@ const CmsTableBookings = () => {
     if (error || data?.error) {
       toast({
         title: 'Failed to resend confirmation',
-        description: data?.error ?? error?.message,
+        description: data?.error ?? (await functionErrorMessage(error)),
         variant: 'destructive',
       });
     } else {
@@ -148,7 +149,7 @@ const CmsTableBookings = () => {
     setCheckingId(null);
 
     if (error) {
-      toast({ title: 'Failed to check with Stripe', description: error.message, variant: 'destructive' });
+      toast({ title: 'Failed to check with Stripe', description: await functionErrorMessage(error), variant: 'destructive' });
       return;
     }
     if (data?.status === 'paid') {

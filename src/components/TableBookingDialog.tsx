@@ -22,6 +22,7 @@ import {
 import { Minus, Plus, Wine, Tag, X, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 import type { Database, BottlePaymentChoice } from '@/types/database';
 import type { TableTypeWithVenue } from '@/pages/VipTables';
 import { isAfterMidnightSlot, computeArrivalDate, formatWeekday } from '@/lib/bookingNight';
@@ -229,7 +230,7 @@ const TableBookingDialog = ({ tableType, open, onOpenChange, initialDate, initia
           subtotal_cents: preTaxSubtotalCents,
         },
       });
-      if (error) throw error;
+      if (error) throw new Error(await functionErrorMessage(error, 'Could not validate promo code'));
       if (!data?.valid) {
         setPromoError(data?.message ?? 'Invalid promo code');
         return;
@@ -273,7 +274,7 @@ const TableBookingDialog = ({ tableType, open, onOpenChange, initialDate, initia
         },
       });
 
-      if (error) throw error;
+      if (error) throw new Error(await functionErrorMessage(error));
       if (data?.error) throw new Error(data.error);
       if (!data?.url) throw new Error('No checkout URL returned');
 

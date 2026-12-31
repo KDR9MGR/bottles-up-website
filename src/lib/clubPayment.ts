@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 
 export type ClubPaymentMethod = 'cash' | 'debit' | 'credit' | 'split';
 export type SplitLegMethod = 'cash' | 'debit' | 'credit';
@@ -263,7 +264,7 @@ export interface ClubPaymentLookup {
 // the in-app dashboard banner, so there's one lookup shape either way.
 export async function lookupClubPaymentByToken(token: string): Promise<ClubPaymentLookup> {
   const { data, error } = await supabase.functions.invoke('lookup-club-payment', { body: { token } });
-  if (error) throw error;
+  if (error) throw new Error(await functionErrorMessage(error));
   return data as ClubPaymentLookup;
 }
 
@@ -288,7 +289,7 @@ export async function respondToClubPayment(opts: {
       evidence_filename: opts.evidenceFile?.name,
     },
   });
-  if (error) throw error;
+  if (error) throw new Error(await functionErrorMessage(error));
   return data;
 }
 

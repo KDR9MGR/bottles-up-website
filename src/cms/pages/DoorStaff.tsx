@@ -30,6 +30,7 @@ import {
 import { Plus, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 import { logAudit } from '@/lib/auditLog';
 import { STAFF_ROLE_LABELS } from '@/lib/staffDashboard';
 import type { Database, StaffRole } from '@/types/database';
@@ -113,7 +114,7 @@ const CmsDoorStaff = () => {
     if (error || data?.error) {
       toast({
         title: 'Failed to add team member',
-        description: data?.error ?? error?.message,
+        description: data?.error ?? (await functionErrorMessage(error)),
         variant: 'destructive',
       });
       return;

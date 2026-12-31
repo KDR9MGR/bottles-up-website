@@ -20,6 +20,7 @@ import {
 import { Mail, RefreshCw, Download } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 import { sessionMode, type PaymentModeFilter } from '../lib/paymentMode';
 import type { Database, OrderStatus } from '@/types/database';
 
@@ -109,7 +110,7 @@ const CmsBookings = () => {
     if (error || data?.error) {
       toast({
         title: 'Failed to resend ticket',
-        description: data?.error ?? error?.message,
+        description: data?.error ?? (await functionErrorMessage(error)),
         variant: 'destructive',
       });
     } else {
@@ -136,7 +137,7 @@ const CmsBookings = () => {
     setCheckingId(null);
 
     if (error) {
-      toast({ title: 'Failed to check with Stripe', description: error.message, variant: 'destructive' });
+      toast({ title: 'Failed to check with Stripe', description: await functionErrorMessage(error), variant: 'destructive' });
       return;
     }
     if (data?.status === 'paid') {

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Minus, Plus, Wine, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { functionErrorMessage } from '@/lib/functionError';
 import type { Database, BottlePaymentMode, BottlePaymentChoice } from '@/types/database';
 import BottlePreviewDialog from '@/components/BottlePreviewDialog';
 
@@ -105,7 +106,7 @@ const AddBottlesDialog = ({ bookingId, open, onOpenChange, onAdded, mode = 'cust
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
 
-      if (error) throw error;
+      if (error) throw new Error(await functionErrorMessage(error));
       if (result?.error) throw new Error(result.error);
 
       if (result?.mode === 'pay_ahead' && result.url) {

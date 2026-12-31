@@ -56,8 +56,8 @@ const ClubPaymentConfirmCard = ({
       }
       setStatus('confirmed');
       onResponded?.('confirmed');
-    } catch {
-      toast({ title: 'Could not confirm', description: 'Please try again.', variant: 'destructive' });
+    } catch (err) {
+      toast({ title: 'Could not confirm', description: err instanceof Error ? err.message : 'Please try again.', variant: 'destructive' });
     } finally {
       setSubmitting(false);
     }
@@ -79,8 +79,8 @@ const ClubPaymentConfirmCard = ({
       setStatus('disputed');
       setDisputeReason(reason);
       onResponded?.('disputed');
-    } catch {
-      toast({ title: 'Could not submit', description: 'Please try again.', variant: 'destructive' });
+    } catch (err) {
+      toast({ title: 'Could not submit', description: err instanceof Error ? err.message : 'Please try again.', variant: 'destructive' });
     } finally {
       setSubmitting(false);
     }
