@@ -53,6 +53,22 @@ begin
   perform tests.assert_raises('banned words are refused', format($q$select public.profile_set_look(%L, 'so zzbadword')$q$, p_ann), 'community rules');
   perform tests.logout();
 
+  -- The CMS can see them and take them off, and says what it removed in the audit log.
+  perform tests.login(ann, a_e); perform public.profile_set_look(p_ann, 'Rude words', mine);
+  perform tests.assert_raises('only an admin may look', format($q$select public.cms_profile_looks(array[%L]::uuid[])$q$, p_ann), 'Only a BottlesUp admin');
+  perform tests.assert_raises('...or remove', format($q$select public.cms_profile_clear_look(%L, true, true)$q$, p_ann), 'Only a BottlesUp admin');
+  perform tests.logout();
+  perform tests.login(admin_u, 'admin@test.example');
+  perform tests.assert_eq('the admin sees the status', public.cms_profile_looks(array[p_ann, p_bob]) -> p_ann::text ->> 'status_line', 'Rude words');
+  perform tests.assert_raises('saying what to remove', format($q$select public.cms_profile_clear_look(%L)$q$, p_ann), 'Choose the banner or the status');
+  perform public.cms_profile_clear_look(p_ann, false, true, 'not nice');
+  perform tests.assert_eq('the banner stays when only the status goes', public.cms_profile_looks(array[p_ann]) -> p_ann::text ->> 'cover_url', mine);
+  perform public.cms_profile_clear_look(p_ann, true, false);
+  perform tests.assert_eq('then nothing is left', public.cms_profile_looks(array[p_ann])::text, '{}');
+  perform tests.logout();
+  perform tests.assert_true('the audit log keeps what was removed',
+    exists (select 1 from public.audit_log l where l.action = 'profile_look_removed' and l.entity_id = p_ann::text and l.details ->> 'status' = 'Rude words'));
+
   perform tests.login(admin_u, 'admin@test.example'); perform public.cms_set_feature('social', false);
   perform tests.login(ann, a_e);
   perform tests.assert_raises('nothing while profiles are switched off', format($q$select public.profile_set_look(%L, 'hi')$q$, p_ann), 'not open');

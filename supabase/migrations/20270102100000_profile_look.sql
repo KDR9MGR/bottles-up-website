@@ -10,6 +10,25 @@
 --
 -- profile_card is replaced with the same function plus 'status_line' and 'show_links', and the links left out when they are hidden.
 
+-- Replaces a live function (profile_card), so it first checks that it is exactly the version this was written against
+-- (20261101110000_social_profiles.sql). If it differs (a change made directly in the database) or is missing, nothing here is applied.
+do $guard$
+declare
+  v_live text;
+begin
+  select md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g')) || '|' || p.prosecdef::text || '|' || coalesce(p.proconfig::text, ''))
+    into v_live
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname = 'profile_card' and pg_get_function_identity_arguments(p.oid) = 'p_viewer uuid, p_id uuid';
+  if v_live is null then
+    raise exception 'public.profile_card() does not exist in this database. Nothing was changed.';
+  end if;
+  if v_live <> '116e175309427dd775e0350485d1cb06' then
+    raise exception 'profile_card() in this database differs from the version this change was written against (live fingerprint %). It was NOT replaced, because that could undo a change made directly in the database. Nothing was changed.', v_live;
+  end if;
+end
+$guard$;
+
 alter table public.site_profiles
   add column status_line text check (status_line is null or char_length(status_line) <= 80),
   add column show_links boolean not null default true;
