@@ -13,6 +13,8 @@ import BookingDialog from '@/components/BookingDialog';
 import Lightbox from '@/components/Lightbox';
 import type { EventWithTiers } from '@/components/PopularEvents';
 import { saleLabel } from '@/lib/saleWindow';
+import EventDetailsSections from '@/components/EventDetailsSections';
+import { eventDetails } from '@/lib/eventDetails';
 import Reveal from '@/components/motion/Reveal';
 import Tilt from '@/components/motion/Tilt';
 
@@ -206,6 +208,8 @@ const EventDetail = () => {
                   <h2 className="mb-3 text-xl font-semibold text-white">About this event</h2>
                   <p className="whitespace-pre-line leading-relaxed text-gray-400">{event.description}</p>
                 </div>
+
+                <EventDetailsSections details={eventDetails(event)} />
 
                 <Reveal>
                 <Card className="border-border bg-card">
