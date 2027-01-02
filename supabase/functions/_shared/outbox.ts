@@ -14,7 +14,7 @@
 // The wording below is a first draft written from the client's brief ("a customer acknowledgment with booking details and the staff-entered
 // estimate"), to be reviewed by the client before this is switched on.
 
-import { escapeHtml } from './teamInvitationTemplate.ts';
+import { escapeHtml, layout, link as bookingLink, note, paragraph, rows } from './emailLayout.ts';
 
 export const MAX_AGE_HOURS = 12;
 export const BATCH_SIZE = 20;
@@ -87,21 +87,9 @@ export function formatClock(time: string | null): string | null {
   return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-function shell(heading: string, body: string): string {
-  return `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316; font-size: 22px;">${escapeHtml(heading)}</h1>
-      ${body}
-      <p style="color: #999; font-size: 13px; margin-top: 24px;">BottlesUp</p>
-    </div>
-  `;
-}
+const shell = (heading: string, body: string): string => layout({ heading, body });
 
-function detailRows(rows: Array<[string, string]>): string {
-  return `<table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
-        ${rows.map(([k, v]) => `<tr><td style="padding: 4px 0; color: #ccc;">${escapeHtml(k)}</td><td style="padding: 4px 0; color: #fff; text-align: right;">${escapeHtml(v)}</td></tr>`).join('\n        ')}
-      </table>`;
-}
+const detailRows = (list: Array<[string, string]>): string => rows(list.map(([label, value]) => ({ label, value })));
 
 function bookingRows(f: BookingFacts): Array<[string, string]> {
   const rows: Array<[string, string]> = [['Venue', f.venueName], ['Table', f.tableTypeName], ['Party', `${f.guestCount} guest${f.guestCount === 1 ? '' : 's'}`]];
@@ -121,18 +109,18 @@ function renderBooking(kind: 'seated_ack' | 'estimate_updated', f: BookingFacts,
   const estimateLine = estimate
     ? `${kind === 'seated_ack' ? 'Your server estimates' : 'Your server now estimates'} about ${estimate} for bottle service.`
     : null;
-  const linkHtml = link
-    ? `<p><a href="${escapeHtml(link)}" style="color: #f97316;">View your booking</a></p>`
-    : '';
+  const linkHtml = link ? bookingLink('View your booking', link) : '';
 
   const html = shell(
     kind === 'seated_ack' ? 'You are seated' : 'Updated service estimate',
-    `<p>Hi ${escapeHtml(name)},</p>
-      <p>${escapeHtml(intro)}</p>
-      ${estimateLine ? `<p style="font-size: 18px; font-weight: bold;">${escapeHtml(estimateLine)}</p>` : ''}
-      ${detailRows(bookingRows(f))}
-      ${linkHtml}
-      <p style="color: #999; font-size: 13px;">This message only lets you know where things stand. It does not change what you have paid or what is still due at the venue.</p>`,
+    [
+      paragraph(`Hi ${escapeHtml(name)},`),
+      paragraph(escapeHtml(intro)),
+      estimateLine ? paragraph(`<strong>${escapeHtml(estimateLine)}</strong>`) : '',
+      detailRows(bookingRows(f)),
+      linkHtml,
+      note('This message only lets you know where things stand. It does not change what you have paid or what is still due at the venue.'),
+    ].join('\n'),
   );
   const text = [
     `Hi ${name},`,
@@ -153,23 +141,25 @@ function renderWalkin(f: BookingFacts, siteUrl: string): { subject: string; html
   const name = oneLine(f.customerName ?? '') || 'there';
   const venue = oneLine(f.venueName);
   const link = f.confirmationCode ? `${siteUrl.replace(/\/+$/, '')}/booking/${encodeURIComponent(f.confirmationCode)}` : null;
-  const rows = bookingRows(f);
-  if (f.dueCents > 0) rows.push(['Still to pay at the club', `$${(f.dueCents / 100).toFixed(2)}`]);
+  const details = bookingRows(f);
+  if (f.dueCents > 0) details.push(['Still to pay at the club', `$${(f.dueCents / 100).toFixed(2)}`]);
   const intro = `Your table at ${venue} is booked.`;
   const html = shell(
     'Your table is booked',
-    `<p>Hi ${escapeHtml(name)},</p>
-      <p>${escapeHtml(intro)}</p>
-      ${detailRows(rows)}
-      ${link ? `<p><a href="${escapeHtml(link)}" style="color: #f97316;">View your booking</a></p>` : ''}
-      <p style="color: #999; font-size: 13px;">Show your booking code to the team at the venue. What is still to pay is paid at the club.</p>`,
+    [
+      paragraph(`Hi ${escapeHtml(name)},`),
+      paragraph(escapeHtml(intro)),
+      detailRows(details),
+      link ? bookingLink('View your booking', link) : '',
+      note('Show your booking code to the team at the venue. What is still to pay is paid at the club.'),
+    ].join('\n'),
   );
   const text = [
     `Hi ${name},`,
     '',
     intro,
     '',
-    ...rows.map(([k, v]) => `${k}: ${v}`),
+    ...details.map(([k, v]) => `${k}: ${v}`),
     ...(link ? ['', `View your booking: ${link}`] : []),
     '',
     'Show your booking code to the team at the venue. What is still to pay is paid at the club.',
@@ -180,22 +170,24 @@ function renderWalkin(f: BookingFacts, siteUrl: string): { subject: string; html
 function renderVip(f: VipFacts): { subject: string; html: string; text: string } {
   const name = oneLine(f.name) || 'there';
   const venue = oneLine(f.venueName);
-  const rows: Array<[string, string]> = [['Venue', venue], ['Level', oneLine(f.tier)], ['Your code', f.credentialCode]];
-  if (f.validFrom) rows.push(['Valid from', f.validFrom]);
-  if (f.validUntil) rows.push(['Valid until', f.validUntil]);
+  const details: Array<[string, string]> = [['Venue', venue], ['Level', oneLine(f.tier)], ['Your code', f.credentialCode]];
+  if (f.validFrom) details.push(['Valid from', f.validFrom]);
+  if (f.validUntil) details.push(['Valid until', f.validUntil]);
   const html = shell(
     'Your VIP access',
-    `<p>Hi ${escapeHtml(name)},</p>
-      <p>${escapeHtml(venue)} has added you to its VIP list. Give your code to the door team when you arrive.</p>
-      ${detailRows(rows)}
-      <p style="color: #999; font-size: 13px;">Keep this code to yourself. If you were not expecting this message, you can ignore it.</p>`,
+    [
+      paragraph(`Hi ${escapeHtml(name)},`),
+      paragraph(`${escapeHtml(venue)} has added you to its VIP list. Give your code to the door team when you arrive.`),
+      detailRows(details),
+      note('Keep this code to yourself. If you were not expecting this message, you can ignore it.'),
+    ].join('\n'),
   );
   const text = [
     `Hi ${name},`,
     '',
     `${venue} has added you to its VIP list. Give your code to the door team when you arrive.`,
     '',
-    ...rows.map(([k, v]) => `${k}: ${v}`),
+    ...details.map(([k, v]) => `${k}: ${v}`),
     '',
     'Keep this code to yourself. If you were not expecting this message, you can ignore it.',
   ].join('\n');

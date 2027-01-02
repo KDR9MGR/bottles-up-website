@@ -3,7 +3,7 @@
 // The subject is fixed and nothing a person typed reaches a header. The recipient's name and the club's and event's names are text staff typed, so everything dynamic is HTML-escaped and
 // reduced to one line. The link is built by this application from a token the database made: it is checked to be an https address before it goes into the message.
 
-import { escapeHtml } from './teamInvitationTemplate.ts';
+import { button, escapeHtml, layout, note, paragraph } from './emailLayout.ts';
 
 export const COMP_OFFER_SUBJECT = 'A complimentary bottle for you';
 
@@ -56,15 +56,16 @@ export function buildCompOfferEmail(ctx: CompOfferEmailContext): { subject: stri
   const line3 = expiry ? `The link works once and stops working on ${expiry}.` : 'The link works once and expires.';
   const line4 = 'If you were not expecting this, you can ignore this e-mail. Nothing is charged.';
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316; font-size: 22px;">A bottle on the house</h1>
-      <p>${escapeHtml(hello)}</p>
-      <p>${escapeHtml(line1)}</p>
-      <p>${escapeHtml(line2)}</p>
-      <p style="margin: 24px 0;"><a href="${escapeHtml(ctx.link)}" style="background: #f97316; color: #fff; padding: 12px 20px; border-radius: 10px; text-decoration: none; font-weight: bold;">Claim your bottle</a></p>
-      <p style="color: #999; font-size: 12px;">${escapeHtml(line3)} ${escapeHtml(line4)}</p>
-    </div>`;
+  const html = layout({
+    heading: 'A bottle on the house',
+    body: [
+      paragraph(escapeHtml(hello)),
+      paragraph(escapeHtml(line1)),
+      paragraph(escapeHtml(line2)),
+      button('Claim your bottle', ctx.link),
+      note(`${line3} ${line4}`),
+    ].join('\n'),
+  });
   const text = [hello, '', line1, line2, '', ctx.link, '', line3, line4].join('\n');
   return { subject: COMP_OFFER_SUBJECT, html, text };
 }

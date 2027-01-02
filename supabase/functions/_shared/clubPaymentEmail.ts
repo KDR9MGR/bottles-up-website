@@ -1,3 +1,5 @@
+import { button, esc, layout, note, oneLine, paragraph, rows } from './emailLayout.ts';
+
 const resendApiKey = Deno.env.get('RESEND_API_KEY');
 const fromEmail = Deno.env.get('TICKETS_FROM_EMAIL') ?? 'tickets@bottlesupapp.com';
 
@@ -30,25 +32,21 @@ export async function sendClubPaymentConfirmationEmail(opts: {
 
   const money = (cents: number) => `$${(cents / 100).toFixed(2)} ${opts.currency.toUpperCase()}`;
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316; font-size: 22px;">Please confirm your payment</h1>
-      <p>Hi ${opts.toName},</p>
-      <p>The venue recorded a payment for your reservation at <strong>${opts.tableTypeName} - ${opts.venueName}</strong> (confirmation <strong>${opts.confirmationCode}</strong>):</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
-        <tr><td style="padding: 4px 0; color: #ccc;">Billed amount</td><td style="padding: 4px 0; color: #ccc; text-align: right;">${money(opts.billedAmountCents)}</td></tr>
-        <tr><td style="padding: 4px 0; color: #ccc;">Amount paid</td><td style="padding: 4px 0; color: #ccc; text-align: right;">${money(opts.amountPaidCents)}</td></tr>
-        <tr><td style="padding: 4px 0; color: #ccc;">Payment method</td><td style="padding: 4px 0; color: #ccc; text-align: right;">${methodLabel[opts.paymentMethod] ?? opts.paymentMethod}</td></tr>
-      </table>
-      <p>Please confirm this looks right, or let us know if something's off.</p>
-      <div style="text-align: center; margin: 24px 0;">
-        <a href="${opts.confirmUrl}" style="display: inline-block; background: #f97316; color: #000; font-weight: bold; padding: 12px 28px; border-radius: 999px; text-decoration: none;">
-          Review This Payment
-        </a>
-      </div>
-      <p style="color: #999; font-size: 13px;">If you didn't expect this email, you can ignore it - it doesn't charge you anything.</p>
-    </div>
-  `;
+  const html = layout({
+    heading: 'Please confirm your payment',
+    body: [
+      paragraph(`Hi ${esc(opts.toName)},`),
+      paragraph(`The venue recorded a payment for your reservation at <strong>${esc(`${opts.tableTypeName} - ${opts.venueName}`)}</strong> (confirmation <strong>${esc(opts.confirmationCode)}</strong>):`),
+      rows([
+        { label: 'Billed amount', value: money(opts.billedAmountCents) },
+        { label: 'Amount paid', value: money(opts.amountPaidCents) },
+        { label: 'Payment method', value: methodLabel[opts.paymentMethod] ?? opts.paymentMethod },
+      ]),
+      paragraph("Please confirm this looks right, or let us know if something's off."),
+      button('Review This Payment', opts.confirmUrl),
+      note("If you didn't expect this email, you can ignore it - it doesn't charge you anything."),
+    ].join('\n'),
+  });
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -56,7 +54,7 @@ export async function sendClubPaymentConfirmationEmail(opts: {
     body: JSON.stringify({
       from: fromEmail,
       to: opts.toEmail,
-      subject: `Please confirm your payment at ${opts.venueName}`,
+      subject: `Please confirm your payment at ${oneLine(opts.venueName)}`,
       html,
     }),
   });
@@ -93,19 +91,20 @@ export async function sendClubPaymentDisputeNotificationEmail(opts: {
 
   const money = (cents: number) => `$${(cents / 100).toFixed(2)} ${opts.currency.toUpperCase()}`;
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #ef4444; font-size: 22px;">Payment disputed</h1>
-      <p><strong>${opts.customerName}</strong> (${opts.customerEmail}) reported an issue with a club payment recorded at <strong>${opts.tableTypeName} - ${opts.venueName}</strong> (confirmation <strong>${opts.confirmationCode}</strong>).</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
-        <tr><td style="padding: 4px 0; color: #ccc;">Billed amount</td><td style="padding: 4px 0; color: #ccc; text-align: right;">${money(opts.billedAmountCents)}</td></tr>
-        <tr><td style="padding: 4px 0; color: #ccc;">Amount paid</td><td style="padding: 4px 0; color: #ccc; text-align: right;">${money(opts.amountPaidCents)}</td></tr>
-        <tr><td style="padding: 4px 0; color: #ccc;">Payment method</td><td style="padding: 4px 0; color: #ccc; text-align: right;">${methodLabel[opts.paymentMethod] ?? opts.paymentMethod}</td></tr>
-      </table>
-      <p style="color: #fca5a5;"><strong>Reason given:</strong> ${opts.disputeReason}</p>
-      ${opts.hasEvidence ? '<p style="color: #999; font-size: 13px;">The customer also attached a photo - view it in the CMS booking detail.</p>' : ''}
-    </div>
-  `;
+  const html = layout({
+    heading: 'Payment disputed',
+    tone: 'alert',
+    body: [
+      paragraph(`<strong>${esc(opts.customerName)}</strong> (${esc(opts.customerEmail)}) reported an issue with a club payment recorded at <strong>${esc(`${opts.tableTypeName} - ${opts.venueName}`)}</strong> (confirmation <strong>${esc(opts.confirmationCode)}</strong>).`),
+      rows([
+        { label: 'Billed amount', value: money(opts.billedAmountCents) },
+        { label: 'Amount paid', value: money(opts.amountPaidCents) },
+        { label: 'Payment method', value: methodLabel[opts.paymentMethod] ?? opts.paymentMethod },
+      ]),
+      paragraph(`<strong>Reason given:</strong> ${esc(opts.disputeReason)}`, 'alert'),
+      opts.hasEvidence ? note('The customer also attached a photo - view it in the CMS booking detail.') : '',
+    ].join('\n'),
+  });
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -113,7 +112,7 @@ export async function sendClubPaymentDisputeNotificationEmail(opts: {
     body: JSON.stringify({
       from: fromEmail,
       to: opts.toEmail,
-      subject: `Payment disputed at ${opts.venueName} - ${opts.confirmationCode}`,
+      subject: `Payment disputed at ${oneLine(opts.venueName)} - ${oneLine(opts.confirmationCode)}`,
       html,
     }),
   });

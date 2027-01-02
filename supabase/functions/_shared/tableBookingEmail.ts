@@ -1,4 +1,5 @@
 import { isAfterMidnightSlot, computeNightDate, formatWeekday } from './bookingNight.ts';
+import { code, esc, layout, link, note, oneLine, paragraph, qrImage, type Row, rows, title } from './emailLayout.ts';
 
 const resendApiKey = Deno.env.get('RESEND_API_KEY');
 const fromEmail = Deno.env.get('TICKETS_FROM_EMAIL') ?? 'tickets@bottlesupapp.com';
@@ -27,6 +28,15 @@ export interface BottleLineItem {
   line_total_cents: number;
   payment_status?: 'paid' | 'due_at_venue' | 'pending_payment';
 }
+
+/** One bottle on a summary; one still to be paid for says so. */
+const bottleRow = (
+  b: { bottle_name: string; size: string | null; quantity: number; line_total_cents: number; payment_status?: string },
+  money: (cents: number) => string,
+): Row => ({
+  label: `${b.bottle_name}${b.size ? ` (${b.size})` : ''} × ${b.quantity}${b.payment_status === 'due_at_venue' ? ' (reserved, payment due at the club)' : ''}`,
+  value: money(b.line_total_cents),
+});
 
 export async function sendTableBookingEmail(opts: {
   toEmail: string;
@@ -79,82 +89,42 @@ export async function sendTableBookingEmail(opts: {
   const crossesMidnight = isAfterMidnightSlot(opts.startTime);
   const durationSuffix = opts.hours ? `<br/>Duration: ${opts.hours} hour${opts.hours === 1 ? '' : 's'}` : '';
   const nightLine = crossesMidnight
-    ? `<p style="color: #999; margin-top: 0;">${formatWeekday(computeNightDate(opts.bookingDate, opts.startTime))} night's event<br/>Arrival: ${formattedDate}, ${opts.timeSlotLabel}${durationSuffix}</p>`
-    : `<p style="color: #999; margin-top: 0;">${formattedDate}<br/>Arrival: ${opts.timeSlotLabel}${durationSuffix}</p>`;
+    ? `${formatWeekday(computeNightDate(opts.bookingDate, opts.startTime))} night's event<br/>Arrival: ${esc(formattedDate)}, ${esc(opts.timeSlotLabel)}${durationSuffix}`
+    : `${esc(formattedDate)}<br/>Arrival: ${esc(opts.timeSlotLabel)}${durationSuffix}`;
   const money = (cents: number) => `$${(cents / 100).toFixed(2)} ${opts.currency.toUpperCase()}`;
   const depositLabel = opts.hours ? `Table (${opts.hours} hour${opts.hours === 1 ? '' : 's'})` : 'Table deposit';
-
-  const bottleRows = (opts.bottles ?? [])
-    .map(
-      (b) => `
-        <tr>
-          <td style="padding: 4px 0; color: #ccc;">${b.bottle_name}${b.size ? ` (${b.size})` : ''} &times; ${b.quantity}${b.payment_status === 'due_at_venue' ? ' <span style="color: #f97316; font-size: 12px;">(Reserved - Payment Due at Club)</span>' : ''}</td>
-          <td style="padding: 4px 0; color: #ccc; text-align: right;">${money(b.line_total_cents)}</td>
-        </tr>`,
-    )
-    .join('');
-
-  const summaryRow = (label: string, cents: number | undefined) =>
-    cents
-      ? `<tr><td style="padding: 4px 0; color: #ccc;">${label}</td><td style="padding: 4px 0; color: #ccc; text-align: right;">${money(cents)}</td></tr>`
-      : '';
-
-  const discountRow = opts.discountCents
-    ? `<tr><td style="padding: 4px 0; color: #4ade80;">Promo${opts.promoCode ? ` (${opts.promoCode})` : ''}</td><td style="padding: 4px 0; color: #4ade80; text-align: right;">-${money(opts.discountCents)}</td></tr>`
-    : '';
+  const summaryRow = (label: string, cents: number | undefined): Row | null => (cents ? { label, value: money(cents) } : null);
 
   const paidNowCents = opts.paidNowCents ?? opts.totalCents;
   const dueAtVenueCents = opts.dueAtVenueCents ?? 0;
-  const totalRowLabel = dueAtVenueCents > 0 ? 'Paid now' : 'Total paid';
-  const dueAtVenueRow =
-    dueAtVenueCents > 0
-      ? `<tr><td style="padding: 4px 0 0; color: #f97316;">Due at the venue</td><td style="padding: 4px 0 0; color: #f97316; text-align: right;">${money(dueAtVenueCents)}</td></tr>`
-      : '';
 
-  const orderSummaryHtml = `
-    <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
-      <tr>
-        <td style="padding: 4px 0; color: #ccc;">${depositLabel}</td>
-        <td style="padding: 4px 0; color: #ccc; text-align: right;">${money(opts.depositCents)}</td>
-      </tr>
-      ${bottleRows}
-      ${discountRow}
-      ${summaryRow('Tax', opts.taxCents)}
-      ${summaryRow('BottlesUp fee', opts.bottlesupFeeCents)}
-      <tr>
-        <td style="padding: 8px 0 0; color: #fff; font-weight: bold; border-top: 1px solid #333;">${totalRowLabel}</td>
-        <td style="padding: 8px 0 0; color: #fff; font-weight: bold; text-align: right; border-top: 1px solid #333;">${money(paidNowCents)}</td>
-      </tr>
-      ${dueAtVenueRow}
-    </table>
-  `;
+  const orderSummaryHtml = rows([
+    { label: depositLabel, value: money(opts.depositCents) },
+    ...(opts.bottles ?? []).map((b) => bottleRow(b, money)),
+    opts.discountCents ? { label: `Promo${opts.promoCode ? ` (${opts.promoCode})` : ''}`, value: `-${money(opts.discountCents)}`, tone: 'good' as const } : null,
+    summaryRow('Tax', opts.taxCents),
+    summaryRow('BottlesUp fee', opts.bottlesupFeeCents),
+    { label: dueAtVenueCents > 0 ? 'Paid now' : 'Total paid', value: money(paidNowCents), total: true },
+    dueAtVenueCents > 0 ? { label: 'Due at the venue', value: money(dueAtVenueCents), tone: 'accent' as const } : null,
+  ]);
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316;">Your VIP Table is Confirmed 🍾</h1>
-      <p>Hi ${opts.toName},</p>
-      <p>You're confirmed for:</p>
-      <h2 style="margin-bottom: 4px;">${opts.tableTypeName} - ${opts.venueName}</h2>
-      ${nightLine}
-      <p><strong>${opts.guestCount}</strong> guests</p>
-      ${orderSummaryHtml}
-      <div style="text-align: center; margin: 24px 0;">
-        <img src="cid:qrcode" alt="Booking QR code" width="200" height="200" style="background: #fff; padding: 12px; border-radius: 8px;" />
-      </div>
-      <p style="text-align: center; font-size: 20px; letter-spacing: 2px; font-weight: bold;">${opts.confirmationCode}</p>
-      <p style="color: #999; font-size: 13px;">Show this email (QR code or the code above) at the door. See you there!</p>
-      ${
-        opts.manageBookingUrl
-          ? `<p style="text-align: center; margin-top: 20px;"><a href="${opts.manageBookingUrl}" style="color: #f97316; font-size: 13px;">View your booking or send tickets to your guests</a></p>`
-          : ''
-      }
-      ${
-        opts.orderMoreUrl
-          ? `<p style="text-align: center; margin-top: 8px;"><a href="${opts.orderMoreUrl}" style="color: #f97316; font-size: 13px;">Want to add bottles later? Anyone at your table can order more here</a></p>`
-          : ''
-      }
-    </div>
-  `;
+  const html = layout({
+    heading: 'Your VIP table is confirmed',
+    preview: `${opts.tableTypeName} at ${opts.venueName}`,
+    body: [
+      paragraph(`Hi ${esc(opts.toName)},`),
+      paragraph("You're confirmed for:"),
+      title(`${opts.tableTypeName} - ${opts.venueName}`),
+      paragraph(nightLine, 'quiet'),
+      paragraph(`<strong>${opts.guestCount}</strong> guests`),
+      orderSummaryHtml,
+      qrImage('Booking QR code'),
+      code(opts.confirmationCode),
+      note('Show this email (QR code or the code above) at the door. See you there!'),
+      opts.manageBookingUrl ? link('View your booking or send tickets to your guests', opts.manageBookingUrl) : '',
+      opts.orderMoreUrl ? link('Want to add bottles later? Anyone at your table can order more here', opts.orderMoreUrl) : '',
+    ].join('\n'),
+  });
 
   const qrBase64 = opts.qrDataUrl.split(',')[1];
 
@@ -167,7 +137,7 @@ export async function sendTableBookingEmail(opts: {
     body: JSON.stringify({
       from: fromEmail,
       to: opts.toEmail,
-      subject: `Your VIP table at ${opts.venueName} is confirmed`,
+      subject: `Your VIP table at ${oneLine(opts.venueName)} is confirmed`,
       html,
       attachments: [{ filename: 'booking-qr.png', content: qrBase64, content_id: 'qrcode' }],
     }),
@@ -206,37 +176,26 @@ export async function sendBottleAdditionEmail(opts: {
   const money = (cents: number) => `$${(cents / 100).toFixed(2)} ${opts.currency.toUpperCase()}`;
   const balanceDueCents = Math.max(opts.newAmountTotalCents - opts.newAmountPaidCents, 0);
 
-  const bottleRows = opts.addedBottles
-    .map(
-      (b) => `
-        <tr>
-          <td style="padding: 4px 0; color: #ccc;">${b.bottle_name}${b.size ? ` (${b.size})` : ''} &times; ${b.quantity}${b.payment_status === 'due_at_venue' ? ' <span style="color: #f97316; font-size: 12px;">(Reserved - Payment Due at Club)</span>' : ''}</td>
-          <td style="padding: 4px 0; color: #ccc; text-align: right;">${money(b.line_total_cents)}</td>
-        </tr>`,
-    )
-    .join('');
-
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316; font-size: 22px;">Bottles added to your reservation</h1>
-      <p>Hi ${opts.toName},</p>
-      <p>Your order for <strong>${opts.tableTypeName} - ${opts.venueName}</strong> (confirmation <strong>${opts.confirmationCode}</strong>) was just updated:</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
-        ${bottleRows}
-        ${
-          opts.amountChargedNowCents > 0
-            ? `<tr><td style="padding: 8px 0 0; color: #fff; font-weight: bold; border-top: 1px solid #333;">Charged now</td><td style="padding: 8px 0 0; color: #fff; font-weight: bold; text-align: right; border-top: 1px solid #333;">${money(opts.amountChargedNowCents)}</td></tr>`
-            : `<tr><td style="padding: 8px 0 0; color: #f97316; border-top: 1px solid #333;" colspan="2">Reserved - pay at the venue.</td></tr>`
-        }
-      </table>
-      <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
-        <tr><td style="padding: 4px 0; color: #ccc;">Booking total</td><td style="padding: 4px 0; color: #ccc; text-align: right;">${money(opts.newAmountTotalCents)}</td></tr>
-        <tr><td style="padding: 4px 0; color: #ccc;">Paid so far</td><td style="padding: 4px 0; color: #ccc; text-align: right;">${money(opts.newAmountPaidCents)}</td></tr>
-        <tr><td style="padding: 4px 0; color: ${balanceDueCents > 0 ? '#f97316' : '#4ade80'}; font-weight: bold;">Balance due at venue</td><td style="padding: 4px 0; color: ${balanceDueCents > 0 ? '#f97316' : '#4ade80'}; text-align: right; font-weight: bold;">${money(balanceDueCents)}</td></tr>
-      </table>
-      <p style="color: #999; font-size: 13px;">Your original confirmation code and QR code still work at the door - no need to bring anything new.</p>
-    </div>
-  `;
+  const html = layout({
+    heading: 'Bottles added to your reservation',
+    preview: `Your order at ${opts.venueName} was updated`,
+    body: [
+      paragraph(`Hi ${esc(opts.toName)},`),
+      paragraph(`Your order for <strong>${esc(`${opts.tableTypeName} - ${opts.venueName}`)}</strong> (confirmation <strong>${esc(opts.confirmationCode)}</strong>) was just updated:`),
+      rows([
+        ...opts.addedBottles.map((b) => bottleRow(b, money)),
+        opts.amountChargedNowCents > 0
+          ? { label: 'Charged now', value: money(opts.amountChargedNowCents), total: true }
+          : { label: 'Reserved', value: 'Pay at the venue', tone: 'accent' as const, total: true },
+      ]),
+      rows([
+        { label: 'Booking total', value: money(opts.newAmountTotalCents) },
+        { label: 'Paid so far', value: money(opts.newAmountPaidCents) },
+        { label: 'Balance due at venue', value: money(balanceDueCents), tone: balanceDueCents > 0 ? 'accent' : 'good', total: true },
+      ]),
+      note('Your original confirmation code and QR code still work at the door - no need to bring anything new.'),
+    ].join('\n'),
+  });
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -247,7 +206,7 @@ export async function sendBottleAdditionEmail(opts: {
     body: JSON.stringify({
       from: fromEmail,
       to: opts.toEmail,
-      subject: `Your order at ${opts.venueName} was updated`,
+      subject: `Your order at ${oneLine(opts.venueName)} was updated`,
       html,
     }),
   });

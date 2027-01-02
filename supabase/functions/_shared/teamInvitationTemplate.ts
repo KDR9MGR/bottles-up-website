@@ -3,6 +3,10 @@
 // Business, venue, shift and inviter names are typed by users, so they are untrusted. Everything dynamic is
 // HTML-escaped, and the subject has line breaks stripped so a name cannot inject extra mail headers.
 
+import { button, escapeHtml, layout, paragraph, rows as table } from './emailLayout.ts';
+
+export { escapeHtml };
+
 export interface InvitationEmailContext {
   inviteeEmail: string;
   role: string;
@@ -26,15 +30,6 @@ const ROLE_LABELS: Record<string, string> = {
 
 export function roleLabel(role: string): string {
   return ROLE_LABELS[role] ?? role;
-}
-
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 // \s covers CR, LF and the Unicode line separators, so this also removes anything that could add a mail header.
@@ -77,21 +72,15 @@ export function buildInvitationEmail(ctx: InvitationEmailContext, link: string):
   if (ctx.shiftName) rows.push(['Shift', oneLine(ctx.shiftName)]);
   rows.push(['Access', window ?? 'Ongoing until removed']);
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316; font-size: 22px;">You've been invited to join a team</h1>
-      <p><strong>${escapeHtml(who)}</strong> invited you to join <strong>${escapeHtml(org)}</strong> on BottlesUp Business as <strong>${escapeHtml(role)}</strong>.</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
-        ${rows.map(([k, v]) => `<tr><td style="padding: 4px 0; color: #ccc;">${escapeHtml(k)}</td><td style="padding: 4px 0; color: #ccc; text-align: right;">${escapeHtml(v)}</td></tr>`).join('\n        ')}
-      </table>
-      <div style="text-align: center; margin: 24px 0;">
-        <a href="${escapeHtml(link)}" style="display: inline-block; background: #f97316; color: #000; font-weight: bold; padding: 12px 28px; border-radius: 999px; text-decoration: none;">
-          Accept invitation
-        </a>
-      </div>
-      <p style="color: #999; font-size: 13px;">Sign in or create an account with <strong>${escapeHtml(ctx.inviteeEmail)}</strong> to accept. This link is personal to you and works until ${escapeHtml(expires)}. If you were not expecting it, you can ignore this email.</p>
-    </div>
-  `;
+  const html = layout({
+    heading: "You've been invited to join a team",
+    body: [
+      paragraph(`<strong>${escapeHtml(who)}</strong> invited you to join <strong>${escapeHtml(org)}</strong> on BottlesUp Business as <strong>${escapeHtml(role)}</strong>.`),
+      table(rows.map(([label, value]) => ({ label, value }))),
+      button('Accept invitation', link),
+      paragraph(`Sign in or create an account with <strong>${escapeHtml(ctx.inviteeEmail)}</strong> to accept. This link is personal to you and works until ${escapeHtml(expires)}. If you were not expecting it, you can ignore this email.`, 'quiet', true),
+    ].join('\n'),
+  });
 
   const text = [
     `${who} invited you to join ${org} on BottlesUp Business as ${role}.`,

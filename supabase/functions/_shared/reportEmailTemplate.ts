@@ -3,7 +3,7 @@
 // Nothing a person typed ends up here: the business, club and event names come from the database, the night is a checked date, and the subject is fixed, so a name cannot inject a
 // mail header and the application cannot be used to write arbitrary mail. Everything dynamic is HTML-escaped.
 
-import { escapeHtml } from './teamInvitationTemplate.ts';
+import { escapeHtml, layout, note, paragraph } from './emailLayout.ts';
 
 export type ReportKind = 'owner_combined' | 'venue_night' | 'organizer_sales';
 
@@ -51,13 +51,10 @@ export function buildReportEmail(ctx: ReportEmailContext): { subject: string; ht
     ? 'Sent automatically by BottlesUp Business when the night was closed, because your address is on the report list. If you were not expecting this, you can ignore it.'
     : `Sent by ${sender} from BottlesUp Business, because your address is on the report list. If you were not expecting this, you can ignore it.`;
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316; font-size: 22px;">A report for you</h1>
-      <p>${escapeHtml(what)}.</p>
-      <p>It is attached as a PDF (${escapeHtml(file)}).</p>
-      <p style="color: #999; font-size: 12px;">${escapeHtml(footer)}</p>
-    </div>`;
+  const html = layout({
+    heading: 'A report for you',
+    body: [paragraph(`${escapeHtml(what)}.`), paragraph(`It is attached as a PDF (${escapeHtml(file)}).`), note(footer)].join('\n'),
+  });
   const text = [
     'A report for you',
     '',

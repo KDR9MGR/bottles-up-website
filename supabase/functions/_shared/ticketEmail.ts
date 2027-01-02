@@ -1,3 +1,5 @@
+import { code, esc, layout, note, oneLine, paragraph, qrImage, title } from './emailLayout.ts';
+
 const resendApiKey = Deno.env.get('RESEND_API_KEY');
 const fromEmail = Deno.env.get('TICKETS_FROM_EMAIL') ?? 'tickets@bottlesupapp.com';
 
@@ -41,26 +43,23 @@ export async function sendTicketEmail(opts: {
     timeZone: 'America/Toronto',
   });
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316;">Your BottlesUp Ticket 🍾</h1>
-      <p>Hi ${opts.toName},</p>
-      <p>You're confirmed for:</p>
-      <h2 style="margin-bottom: 4px;">${opts.eventTitle}</h2>
-      <p style="color: #999; margin-top: 0;">${opts.venueName}<br/>${formattedDate}</p>
-      <p><strong>${opts.tierName}</strong> &times; ${opts.quantity}</p>
-      ${
-        opts.discountCents
-          ? `<p style="color: #4ade80;">Promo${opts.promoCode ? ` code ${opts.promoCode}` : ''} applied &mdash; saved $${(opts.discountCents / 100).toFixed(2)}</p>`
-          : ''
-      }
-      <div style="text-align: center; margin: 24px 0;">
-        <img src="cid:qrcode" alt="Ticket QR code" width="200" height="200" style="background: #fff; padding: 12px; border-radius: 8px;" />
-      </div>
-      <p style="text-align: center; font-size: 20px; letter-spacing: 2px; font-weight: bold;">${opts.ticketCode}</p>
-      <p style="color: #999; font-size: 13px;">Show this email (QR code or the code above) at the door. See you there!</p>
-    </div>
-  `;
+  const html = layout({
+    heading: 'Your BottlesUp ticket',
+    preview: `You're confirmed for ${opts.eventTitle}`,
+    body: [
+      paragraph(`Hi ${esc(opts.toName)},`),
+      paragraph("You're confirmed for:"),
+      title(opts.eventTitle),
+      paragraph(`${esc(opts.venueName)}<br/>${esc(formattedDate)}`, 'quiet'),
+      paragraph(`<strong>${esc(opts.tierName)}</strong> &times; ${opts.quantity}`),
+      opts.discountCents
+        ? paragraph(`Promo${opts.promoCode ? ` code ${esc(opts.promoCode)}` : ''} applied, saved $${(opts.discountCents / 100).toFixed(2)}`, 'good')
+        : '',
+      qrImage('Ticket QR code'),
+      code(opts.ticketCode),
+      note('Show this email (QR code or the code above) at the door. See you there!'),
+    ].join('\n'),
+  });
 
   // Most email clients (Gmail included) strip inline data: URI images out of HTML
   // emails as a spam-filtering measure, so the QR never rendered. Attaching it and
@@ -76,7 +75,7 @@ export async function sendTicketEmail(opts: {
     body: JSON.stringify({
       from: fromEmail,
       to: opts.toEmail,
-      subject: `Your ticket for ${opts.eventTitle}`,
+      subject: `Your ticket for ${oneLine(opts.eventTitle)}`,
       html,
       attachments: [{ filename: 'ticket-qr.png', content: qrBase64, content_id: 'qrcode' }],
     }),

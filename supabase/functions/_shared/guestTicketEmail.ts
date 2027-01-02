@@ -1,4 +1,5 @@
 import { isAfterMidnightSlot, computeNightDate, formatWeekday } from './bookingNight.ts';
+import { code, esc, layout, note, oneLine, paragraph, qrImage, title } from './emailLayout.ts';
 
 const resendApiKey = Deno.env.get('RESEND_API_KEY');
 const fromEmail = Deno.env.get('TICKETS_FROM_EMAIL') ?? 'tickets@bottlesupapp.com';
@@ -41,23 +42,22 @@ export async function sendGuestTicketEmail(opts: {
     timeZone: 'UTC',
   });
   const nightLine = isAfterMidnightSlot(opts.startTime)
-    ? `${formatWeekday(computeNightDate(opts.bookingDate, opts.startTime))} night's event<br/>Arrival: ${formattedDate}, ${opts.timeSlotLabel}`
-    : `${formattedDate}<br/>Arrival: ${opts.timeSlotLabel}`;
+    ? `${formatWeekday(computeNightDate(opts.bookingDate, opts.startTime))} night's event<br/>Arrival: ${esc(formattedDate)}, ${esc(opts.timeSlotLabel)}`
+    : `${esc(formattedDate)}<br/>Arrival: ${esc(opts.timeSlotLabel)}`;
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316; font-size: 22px;">You're on the guest list</h1>
-      <p>Hi ${opts.toName},</p>
-      <p><strong>${opts.hostName}</strong> added you to their VIP table at:</p>
-      <h2 style="margin-bottom: 4px;">${opts.tableTypeName} - ${opts.venueName}</h2>
-      <p style="color: #999; margin-top: 0;">${nightLine}</p>
-      <div style="text-align: center; margin: 24px 0;">
-        <img src="cid:qrcode" alt="Guest ticket QR code" width="200" height="200" style="background: #fff; padding: 12px; border-radius: 8px;" />
-      </div>
-      <p style="text-align: center; font-size: 20px; letter-spacing: 2px; font-weight: bold;">${opts.guestCode}</p>
-      <p style="color: #999; font-size: 13px;">This is your own ticket - show this email (QR code or the code above) at the door to check in, separately from ${opts.hostName}.</p>
-    </div>
-  `;
+  const html = layout({
+    heading: "You're on the guest list",
+    preview: `Your own way in at ${opts.venueName}`,
+    body: [
+      paragraph(`Hi ${esc(opts.toName)},`),
+      paragraph(`<strong>${esc(opts.hostName)}</strong> added you to their VIP table at:`),
+      title(`${opts.tableTypeName} - ${opts.venueName}`),
+      paragraph(nightLine, 'quiet'),
+      qrImage('Guest ticket QR code'),
+      code(opts.guestCode),
+      note(`This is your own ticket - show this email (QR code or the code above) at the door to check in, separately from ${oneLine(opts.hostName)}.`),
+    ].join('\n'),
+  });
 
   const qrBase64 = opts.qrDataUrl.split(',')[1];
 
@@ -70,7 +70,7 @@ export async function sendGuestTicketEmail(opts: {
     body: JSON.stringify({
       from: fromEmail,
       to: opts.toEmail,
-      subject: `You're on the guest list at ${opts.venueName}`,
+      subject: `You're on the guest list at ${oneLine(opts.venueName)}`,
       html,
       attachments: [{ filename: 'guest-ticket-qr.png', content: qrBase64, content_id: 'qrcode' }],
     }),

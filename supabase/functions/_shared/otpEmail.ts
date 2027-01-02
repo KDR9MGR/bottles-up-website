@@ -1,3 +1,5 @@
+import { code, esc, layout, note, paragraph } from './emailLayout.ts';
+
 const resendApiKey = Deno.env.get('RESEND_API_KEY');
 const fromEmail = Deno.env.get('TICKETS_FROM_EMAIL') ?? 'tickets@bottlesupapp.com';
 
@@ -16,17 +18,17 @@ export async function sendOtpEmail(opts: {
     return { sent: false, error: 'RESEND_API_KEY not set' };
   }
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316;">Your BottlesUp Entry Code</h1>
-      <p>Hi ${opts.toName},</p>
-      <p>Show this code to door staff to enter:</p>
-      <p style="text-align: center; font-size: 40px; letter-spacing: 8px; font-weight: bold; margin: 24px 0;">${opts.code}</p>
-      <p style="color: #999; text-align: center;">Expires in 5 minutes</p>
-      <p style="color: #999; font-size: 13px; margin-top: 24px;">${opts.eventTitle}</p>
-      <p style="color: #999; font-size: 13px;">Didn't request this? Someone may be trying to use your ticket - sign in to your BottlesUp account to check your bookings.</p>
-    </div>
-  `;
+  const html = layout({
+    heading: 'Your BottlesUp entry code',
+    body: [
+      paragraph(`Hi ${esc(opts.toName)},`),
+      paragraph('Show this code to door staff to enter:'),
+      code(opts.code, true),
+      note('Expires in 5 minutes'),
+      note(opts.eventTitle),
+      note("Didn't request this? Someone may be trying to use your ticket - sign in to your BottlesUp account to check your bookings."),
+    ].join('\n'),
+  });
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
