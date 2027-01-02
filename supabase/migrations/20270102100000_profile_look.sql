@@ -1,16 +1,20 @@
--- A person's look on their profile (the 2027 design's "Edit profile"): a short status under the name ("Out this weekend") and a
--- banner photo. Business profiles could already take a banner through profile_update_business; a person's own profile had no way to.
+-- A person's look on their profile (the 2027 design's "Edit profile"): a short status under the name ("Out this weekend"), a
+-- banner photo, and whether their social links are shown to others. Business profiles could already take a banner through profile_update_business; a person's own profile had no way to.
 --
 --   * Only somebody who may change the profile's details may change these ('content' permission).
 --   * A banner has to be a photo the signed-in person uploaded to their own folder: never a link to somewhere else, which could be used to
 --     find out who opens the profile.
 --   * The status is checked against the community's banned words, like every other text.
 --
--- profile_card is replaced with the same function plus 'status_line'.
+--   * Links can be kept but hidden: only the owner still sees them.
+--
+-- profile_card is replaced with the same function plus 'status_line' and 'show_links', and the links left out when they are hidden.
 
-alter table public.site_profiles add column status_line text check (status_line is null or char_length(status_line) <= 80);
+alter table public.site_profiles
+  add column status_line text check (status_line is null or char_length(status_line) <= 80),
+  add column show_links boolean not null default true;
 
-create function public.profile_set_look(p_actor uuid, p_status_line text default null, p_cover_url text default null)
+create function public.profile_set_look(p_actor uuid, p_status_line text default null, p_cover_url text default null, p_show_links boolean default null)
 returns jsonb
 language plpgsql
 security definer
@@ -40,14 +44,15 @@ begin
 
   update public.site_profiles s set
     status_line = case when p_status_line is null then s.status_line else v_status end,
+    show_links = coalesce(p_show_links, s.show_links),
     cover_url = case when p_cover_url is null then s.cover_url else v_cover end
   where s.id = p_actor;
   return public.profile_card(p_actor, p_actor);
 end;
 $$;
 
-revoke all on function public.profile_set_look(uuid, text, text) from public, anon;
-grant execute on function public.profile_set_look(uuid, text, text) to authenticated, service_role;
+revoke all on function public.profile_set_look(uuid, text, text, boolean) from public, anon;
+grant execute on function public.profile_set_look(uuid, text, text, boolean) to authenticated, service_role;
 
 create or replace function public.profile_card(p_viewer uuid, p_id uuid)
 returns jsonb
@@ -90,7 +95,8 @@ begin
     'avatar_url', case p.kind when 'personal' then pr.avatar_url else p.avatar_url end,
     'cover_url', p.cover_url,
     'status_line', p.status_line,
-    'social_links', case p.kind when 'personal' then pr.social_links else p.social_links end,
+    'social_links', case when p.show_links or v_mine then case p.kind when 'personal' then pr.social_links else p.social_links end else '{}'::jsonb end,
+    'show_links', p.show_links,
     'privacy', p.privacy,
     'status', p.status,
     'verified', (public.profile_badge(p.id) ->> 'verified')::boolean,

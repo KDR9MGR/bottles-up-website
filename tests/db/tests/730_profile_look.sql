@@ -8,7 +8,7 @@ declare
   ann constant uuid := '00000000-0000-0000-0000-000000000ea1';
   bob constant uuid := '00000000-0000-0000-0000-000000000ea2';
   a_e constant text := 'ann@look.example'; b_e constant text := 'bob@look.example';
-  p_ann uuid;
+  p_ann uuid; p_bob uuid;
   mine text;
 begin
   insert into auth.users (id, email) values (ann, a_e), (bob, b_e);
@@ -19,6 +19,7 @@ begin
   perform tests.login(bob, b_e); perform public.save_my_profile('Bob Ray', 'lookbob', 'Toronto'); perform public.profile_save_personal('public');
   perform tests.logout();
   select id into p_ann from public.site_profiles where user_id = ann and kind = 'personal';
+  select id into p_bob from public.site_profiles where user_id = bob and kind = 'personal';
 
   perform tests.login(ann, a_e);
   perform tests.assert_eq('the status is saved, spaces tidied', public.profile_set_look(p_ann, '  Out   this weekend ') ->> 'status_line', 'Out this weekend');
@@ -26,6 +27,17 @@ begin
   perform tests.assert_eq('leaving the status out keeps it', public.profile_set_look(p_ann, null, null) ->> 'status_line', 'Out this weekend');
   perform tests.assert_eq('an empty status takes it away', public.profile_set_look(p_ann, '') ->> 'status_line', null);
   perform tests.assert_eq('an empty banner takes it away', public.profile_set_look(p_ann, null, '') ->> 'cover_url', null);
+  perform tests.assert_eq('links are shown unless turned off', public.profile_set_look(p_ann) ->> 'show_links', 'true');
+  perform tests.logout();
+  update public.profiles set social_links = '{"instagram":"annl"}'::jsonb where id = ann;
+  perform tests.login(ann, a_e);
+  perform tests.assert_eq('hidden links are still the owner''s to see', public.profile_set_look(p_ann, null, null, false) -> 'social_links' ->> 'instagram', 'annl');
+  perform tests.logout();
+  perform tests.login(bob, b_e);
+  perform tests.assert_eq('...and nobody else''s', public.profile_get(p_bob, null, p_ann) ->> 'social_links', '{}');
+  perform tests.logout();
+  perform tests.login(ann, a_e);
+  perform tests.assert_eq('turned on again', public.profile_set_look(p_ann, null, null, true) ->> 'show_links', 'true');
   perform tests.assert_raises('80 characters at most', format($q$select public.profile_set_look(%L, repeat('a', 81))$q$, p_ann), '80 characters');
   perform tests.assert_raises('a link to somewhere else is refused', format($q$select public.profile_set_look(%L, null, 'https://example.com/a.jpg')$q$, p_ann), 'from your phone');
   perform tests.assert_raises('...so is another person''s upload',
