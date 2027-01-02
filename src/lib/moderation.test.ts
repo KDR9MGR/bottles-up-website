@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  actionsFor, actionHelp, cleanBannedTerm, parseReportGroups, profileName, reasonText, rulesProblem, type ReportGroup,
+  actionsFor, actionHelp, cleanBannedTerm, parseProfileLooks, parseReportGroups, profileName, reasonText, rulesProblem, type ReportGroup,
 } from './moderation';
 
 const row = (over: Record<string, unknown> = {}) => ({
@@ -94,5 +94,18 @@ describe('rules and banned words', () => {
     expect(cleanBannedTerm('x'.repeat(41))).toBeNull();
     expect(cleanBannedTerm('no-dashes')).toBeNull();
     expect(cleanBannedTerm('abc123')).toBe('abc123');
+  });
+});
+
+describe('a profile\'s banner and status', () => {
+  it('reads those that have either, and shows only a secure picture', () => {
+    expect(parseProfileLooks({
+      a: { cover_url: 'https://x/c.jpg', status_line: 'Out this weekend' },
+      b: { cover_url: 'http://x/c.jpg', status_line: 'hi' },
+      c: { cover_url: 'javascript:alert(1)', status_line: null },
+      d: null,
+    })).toEqual({ a: { coverUrl: 'https://x/c.jpg', statusLine: 'Out this weekend' }, b: { coverUrl: null, statusLine: 'hi' } });
+    expect(parseProfileLooks(null)).toEqual({});
+    expect(parseProfileLooks([1])).toEqual({});
   });
 });

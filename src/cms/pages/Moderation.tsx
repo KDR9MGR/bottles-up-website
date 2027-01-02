@@ -8,14 +8,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { AccountError } from '@/lib/account';
 import {
-  ACTION_LABELS, KIND_LABELS, STATE_LABELS, actionHelp, actionsFor, fetchReports, findProfiles, profileName, reasonText, resolveReport, setProfileSuspended,
-  type FoundProfile, type ReportAction, type ReportGroup,
+  ACTION_LABELS, KIND_LABELS, STATE_LABELS, actionHelp, actionsFor, clearProfileLook, fetchProfileLooks, fetchReports, findProfiles, profileName, reasonText, resolveReport, setProfileSuspended,
+  type FoundProfile, type LookPart, type ProfileLook, type ReportAction, type ReportGroup,
 } from '@/lib/moderation';
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '');
 const errorText = (e: unknown, fallback: string) => (e instanceof AccountError ? e.message : fallback);
 
-type Deciding = { group: ReportGroup; action: ReportAction } | { person: FoundProfile; suspend: boolean };
+type Deciding = { group: ReportGroup; action: ReportAction } | { person: FoundProfile; suspend: boolean } | { profile: string; name: string; part: LookPart };
 
 /**
  * Where BottlesUp staff look after what people report in the customer app. Reports are grouped by the thing reported, oldest first. Nothing is removed or suspended on its own: a
@@ -32,6 +32,7 @@ const Moderation = () => {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<FoundProfile[] | null>(null);
+  const [looks, setLooks] = useState<Record<string, ProfileLook>>({});
 
   const load = useCallback(async () => {
     try {
@@ -46,13 +47,28 @@ const Moderation = () => {
 
   useEffect(() => { void load(); }, [load]);
 
+  // The banner and status of everyone on the page. A nicety: when they cannot be read, the page works as before.
+  const shownIds = [...(open ?? []), ...(handled ?? [])].flatMap((g) => (g.profile ? [g.profile.id] : [])).concat((found ?? []).map((p) => p.id)).sort().join(',');
+  const readLooks = useCallback(async (ids: string) => {
+    try {
+      setLooks(await fetchProfileLooks(ids === '' ? [] : ids.split(',')));
+    } catch {
+      setLooks({});
+    }
+  }, []);
+  useEffect(() => { void readLooks(shownIds); }, [shownIds, readLooks]);
+
   const close = () => { setDeciding(null); setNote(''); };
 
   const confirm = async () => {
     if (!deciding) return;
     setBusy(true);
     try {
-      if ('group' in deciding) {
+      if ('part' in deciding) {
+        await clearProfileLook(deciding.profile, deciding.part, note);
+        toast({ title: deciding.part === 'banner' ? 'Banner removed' : 'Status removed' });
+        await readLooks(shownIds);
+      } else if ('group' in deciding) {
         await resolveReport(deciding.group.kind, deciding.group.target, deciding.action, note);
         toast({ title: `${ACTION_LABELS[deciding.action]}: done` });
       } else {
@@ -78,6 +94,29 @@ const Moderation = () => {
     }
   };
 
+  /** The banner and status of a profile, each with a way to take it off. */
+  const look = (id: string, name: string) => {
+    const l = looks[id];
+    if (!l) return null;
+    const remove = (part: LookPart) => { setNote(''); setDeciding({ profile: id, name, part }); };
+    return (
+      <div className="mt-2 space-y-2" data-testid="profile-look">
+        {l.coverUrl && (
+          <div className="flex items-center gap-3">
+            <img src={l.coverUrl} alt={`Banner of ${name}`} className="h-14 w-40 rounded object-cover" />
+            <Button size="sm" variant="outline" onClick={() => remove('banner')}>Remove banner</Button>
+          </div>
+        )}
+        {l.statusLine && (
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-white">Status: {l.statusLine}</span>
+            <Button size="sm" variant="outline" onClick={() => remove('status')}>Remove status</Button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const card = (g: ReportGroup) => (
     <div key={`${g.kind}:${g.target}:${g.handledAt ?? 'open'}`} className="rounded-lg border border-gray-800 p-4" data-testid="report-group">
       <div className="flex flex-wrap items-center gap-2">
@@ -95,6 +134,7 @@ const Moderation = () => {
         </ul>
       )}
       {g.note && <p className="mt-2 text-xs text-gray-500">Note: {g.note}</p>}
+      {g.profile && look(g.profile.id, profileName(g.profile))}
       <div className="mt-3 flex flex-wrap gap-2">
         {actionsFor(g).map((a) => (
           <Button key={a} size="sm" variant={a === 'suspend' || a === 'remove' ? 'destructive' : 'outline'} onClick={() => { setNote(''); setDeciding({ group: g, action: a }); }}>
@@ -137,6 +177,7 @@ const Moderation = () => {
               <div>
                 <div className="text-white">{p.displayName ?? p.handle} <span className="text-gray-400">@{p.handle}</span></div>
                 <div className="text-xs text-gray-400">{p.kind === 'personal' ? 'Personal profile' : p.category ?? 'Business profile'} - {p.status}</div>
+                {look(p.id, p.displayName ?? p.handle ?? 'this profile')}
               </div>
               <Button size="sm" variant={p.status === 'active' ? 'destructive' : 'outline'} onClick={() => { setNote(''); setDeciding({ person: p, suspend: p.status === 'active' }); }}>
                 {p.status === 'active' ? 'Suspend' : 'Restore'}
@@ -150,12 +191,14 @@ const Moderation = () => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {deciding && ('group' in deciding ? ACTION_LABELS[deciding.action] : deciding.suspend ? `Suspend ${deciding.person.displayName ?? deciding.person.handle}` : `Restore ${deciding.person.displayName ?? deciding.person.handle}`)}
+              {deciding && ('part' in deciding ? `Remove the ${deciding.part} of ${deciding.name}` : 'group' in deciding ? ACTION_LABELS[deciding.action] : deciding.suspend ? `Suspend ${deciding.person.displayName ?? deciding.person.handle}` : `Restore ${deciding.person.displayName ?? deciding.person.handle}`)}
             </DialogTitle>
             <DialogDescription>
-              {deciding && ('group' in deciding
-                ? actionHelp(deciding.action, deciding.group)
-                : deciding.suspend ? actionHelp('suspend', {} as ReportGroup) : actionHelp('restore', {} as ReportGroup))}
+              {deciding && ('part' in deciding
+                ? 'It is taken off their profile. The person is not suspended and can add another.'
+                : 'group' in deciding
+                  ? actionHelp(deciding.action, deciding.group)
+                  : deciding.suspend ? actionHelp('suspend', {} as ReportGroup) : actionHelp('restore', {} as ReportGroup))}
             </DialogDescription>
           </DialogHeader>
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="A note for the audit log (optional)" />

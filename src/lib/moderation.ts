@@ -191,6 +191,40 @@ export async function setProfileSuspended(profile: string, suspended: boolean, n
 }
 
 // ---------------------------------------------------------------------------
+// A profile's banner photo and status line (20270102130000)
+// ---------------------------------------------------------------------------
+export interface ProfileLook {
+  coverUrl: string | null;
+  statusLine: string | null;
+}
+
+export type LookPart = 'banner' | 'status';
+
+/** The banner and status of the profiles that have either, by profile id. */
+export function parseProfileLooks(v: unknown): Record<string, ProfileLook> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return {};
+  const out: Record<string, ProfileLook> = {};
+  for (const [id, raw] of Object.entries(v as Record<string, unknown>)) {
+    const o = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+    const url = str(o.cover_url);
+    // Only a secure address is ever put in front of a moderator's browser.
+    const coverUrl = url && url.startsWith('https://') ? url : null;
+    const statusLine = str(o.status_line);
+    if (coverUrl || statusLine) out[id] = { coverUrl, statusLine };
+  }
+  return out;
+}
+
+export async function fetchProfileLooks(profiles: string[]): Promise<Record<string, ProfileLook>> {
+  const ids = [...new Set(profiles)].slice(0, 200);
+  return ids.length === 0 ? {} : parseProfileLooks(await call('cms_profile_looks', { p_profiles: ids }));
+}
+
+export async function clearProfileLook(profile: string, part: LookPart, note: string): Promise<void> {
+  await call('cms_profile_clear_look', { p_profile: profile, p_banner: part === 'banner', p_status: part === 'status', p_note: note.trim() === '' ? null : note.trim() });
+}
+
+// ---------------------------------------------------------------------------
 // Switches, rules and banned words
 // ---------------------------------------------------------------------------
 export interface FeatureSwitch {
