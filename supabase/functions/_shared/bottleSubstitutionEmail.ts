@@ -1,3 +1,5 @@
+import { button, esc, layout, note, oneLine, paragraph } from './emailLayout.ts';
+
 const resendApiKey = Deno.env.get('RESEND_API_KEY');
 const fromEmail = Deno.env.get('TICKETS_FROM_EMAIL') ?? 'tickets@bottlesupapp.com';
 
@@ -29,28 +31,25 @@ export async function sendBottleSubstitutionRequestEmail(opts: {
 
   const originalLabel = `${opts.originalBottleName}${opts.originalSize ? ` (${opts.originalSize})` : ''} × ${opts.quantity}`;
   const proposalHtml = opts.replacementBottleName
-    ? `<p>The venue would like to replace it with <strong>${opts.replacementBottleName}${opts.replacementSize ? ` (${opts.replacementSize})` : ''}</strong>.</p>
-       ${
-         opts.priceDiffCents !== 0
-           ? `<p style="color: ${opts.priceDiffCents > 0 ? '#f97316' : '#4ade80'};">${opts.priceDiffCents > 0 ? `This adds ${money(opts.priceDiffCents, opts.currency)} to your order.` : `This reduces your order by ${money(-opts.priceDiffCents, opts.currency)}.`}</p>`
-           : `<p style="color: #999;">No price difference.</p>`
-       }`
-    : `<p>The venue would like to remove it from your order${opts.priceDiffCents < 0 ? ` and refund ${money(-opts.priceDiffCents, opts.currency)}` : ''}.</p>`;
+    ? paragraph(`The venue would like to replace it with <strong>${esc(`${opts.replacementBottleName}${opts.replacementSize ? ` (${opts.replacementSize})` : ''}`)}</strong>.`) +
+      (opts.priceDiffCents === 0
+        ? note('No price difference.')
+        : paragraph(
+          opts.priceDiffCents > 0 ? `This adds ${money(opts.priceDiffCents, opts.currency)} to your order.` : `This reduces your order by ${money(-opts.priceDiffCents, opts.currency)}.`,
+          opts.priceDiffCents > 0 ? 'accent' : 'good',
+        ))
+    : paragraph(`The venue would like to remove it from your order${opts.priceDiffCents < 0 ? ` and refund ${money(-opts.priceDiffCents, opts.currency)}` : ''}.`);
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316; font-size: 22px;">One of your bottles is unavailable</h1>
-      <p>Hi ${opts.toName},</p>
-      <p><strong>${opts.venueName}</strong> let us know that <strong>${originalLabel}</strong> is no longer available. Reason given: ${opts.reason}</p>
-      ${proposalHtml}
-      <p>Nothing changes on your order until you approve it.</p>
-      <div style="text-align: center; margin: 24px 0;">
-        <a href="${opts.confirmUrl}" style="display: inline-block; background: #f97316; color: #000; font-weight: bold; padding: 12px 28px; border-radius: 999px; text-decoration: none;">
-          Review This Change
-        </a>
-      </div>
-    </div>
-  `;
+  const html = layout({
+    heading: 'One of your bottles is unavailable',
+    body: [
+      paragraph(`Hi ${esc(opts.toName)},`),
+      paragraph(`<strong>${esc(opts.venueName)}</strong> let us know that <strong>${esc(originalLabel)}</strong> is no longer available. Reason given: ${esc(opts.reason)}`),
+      proposalHtml,
+      paragraph('Nothing changes on your order until you approve it.'),
+      button('Review This Change', opts.confirmUrl),
+    ].join('\n'),
+  });
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -58,7 +57,7 @@ export async function sendBottleSubstitutionRequestEmail(opts: {
     body: JSON.stringify({
       from: fromEmail,
       to: opts.toEmail,
-      subject: `Action needed: a bottle at ${opts.venueName} is unavailable`,
+      subject: `Action needed: a bottle at ${oneLine(opts.venueName)} is unavailable`,
       html,
     }),
   });

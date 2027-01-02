@@ -3,6 +3,7 @@
 // The code is six digits, checked before it gets here; business, venue and shift names are typed by users, so everything dynamic is HTML-escaped and
 // the subject carries no dynamic text at all (so a name cannot inject a mail header).
 
+import { code as bigCode, layout, note, paragraph, rows } from './emailLayout.ts';
 import { describeWindow, escapeHtml, formatMoment, roleLabel } from './teamInvitationTemplate.ts';
 
 export interface CodeEmailContext {
@@ -34,18 +35,16 @@ export function buildCodeEmail(ctx: CodeEmailContext): { subject: string; html: 
   if (ctx.shiftName) lines.push(['Shift', oneLine(ctx.shiftName)]);
   if (window) lines.push(['Access', window]);
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 16px;">
-      <h1 style="color: #f97316; font-size: 22px;">Your code</h1>
-      <p>Type this code in the BottlesUp Business app to confirm it is you and start your temporary access.</p>
-      <p style="text-align: center; font-size: 40px; letter-spacing: 8px; font-weight: bold; margin: 24px 0;">${escapeHtml(ctx.code)}</p>
-      <p style="color: #ccc; text-align: center;">It works until ${escapeHtml(until)} (10 minutes).</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
-        ${lines.map(([k, v]) => `<tr><td style="padding: 4px 0; color: #ccc;">${escapeHtml(k)}</td><td style="padding: 4px 0; color: #ccc; text-align: right;">${escapeHtml(v)}</td></tr>`).join('\n        ')}
-      </table>
-      <p style="color: #999; font-size: 13px;">Never share this code. If you did not ask for it, ignore this e-mail: nobody can use your invitation link without it.</p>
-    </div>
-  `;
+  const html = layout({
+    heading: 'Your code',
+    body: [
+      paragraph('Type this code in the BottlesUp Business app to confirm it is you and start your temporary access.'),
+      bigCode(ctx.code, true),
+      paragraph(`It works until ${escapeHtml(until)} (10 minutes).`, 'quiet'),
+      rows(lines.map(([label, value]) => ({ label, value }))),
+      note('Never share this code. If you did not ask for it, ignore this e-mail: nobody can use your invitation link without it.'),
+    ].join('\n'),
+  });
 
   const text = [
     'Type this code in the BottlesUp Business app to confirm it is you and start your temporary access:',
