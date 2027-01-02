@@ -18,7 +18,7 @@ import { currentPathAsNext, withNext } from '@/lib/safeNext';
 import Magnetic from '@/components/motion/Magnetic';
 
 const navLinkClass =
-  'relative text-sm font-medium text-gray-300 transition-colors hover:text-white after:absolute after:-bottom-1 after:left-0 after:h-px after:w-0 after:bg-gradient-orange after:transition-all after:duration-300 hover:after:w-full';
+  'relative whitespace-nowrap text-sm font-medium text-gray-300 transition-colors hover:text-white after:absolute after:-bottom-1 after:left-0 after:h-px after:w-0 after:bg-gradient-orange after:transition-all after:duration-300 hover:after:w-full';
 
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -101,10 +101,7 @@ const Header = () => {
             </Link>
 
             {/* Desktop Navigation */}
-            <nav className="hidden items-center gap-9 md:flex">
-              <a href="/#features" onClick={goToSection('features')} className={navLinkClass}>
-                Features
-              </a>
+            <nav className="hidden items-center gap-5 md:flex lg:gap-8">
               <Link to="/events" className={navLinkClass}>
                 Events
               </Link>
@@ -117,9 +114,9 @@ const Header = () => {
               <a href="/#how-it-works" onClick={goToSection('how-it-works')} className={navLinkClass}>
                 How It Works
               </a>
-              <a href="/#partners" onClick={goToSection('partners')} className={navLinkClass}>
-                Partners
-              </a>
+              <Link to="/business" className={navLinkClass}>
+                For Business
+              </Link>
             </nav>
 
             {/* Desktop CTA */}
@@ -242,9 +239,6 @@ const Header = () => {
           {isMenuOpen && (
             <div className="animate-fade-in mb-4 rounded-2xl border border-white/10 bg-black/80 p-5 backdrop-blur-2xl md:hidden">
               <nav className="flex flex-col gap-4">
-                <a href="/#features" onClick={goToSection('features')} className="text-gray-300 transition-colors hover:text-orange-500">
-                  Features
-                </a>
                 <Link to="/events" onClick={() => setIsMenuOpen(false)} className="text-gray-300 transition-colors hover:text-orange-500">
                   Events
                 </Link>
@@ -257,9 +251,9 @@ const Header = () => {
                 <a href="/#how-it-works" onClick={goToSection('how-it-works')} className="text-gray-300 transition-colors hover:text-orange-500">
                   How It Works
                 </a>
-                <a href="/#partners" onClick={goToSection('partners')} className="text-gray-300 transition-colors hover:text-orange-500">
-                  Partners
-                </a>
+                <Link to="/business" onClick={() => setIsMenuOpen(false)} className="text-gray-300 transition-colors hover:text-orange-500">
+                  For Business
+                </Link>
 
                 {session ? (
                   <div className="flex flex-col gap-2 pt-3 border-t border-white/10">
