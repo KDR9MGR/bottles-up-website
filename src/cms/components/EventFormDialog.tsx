@@ -646,8 +646,12 @@ const EventFormDialog = ({ event, open, onOpenChange, onSaved }: EventFormDialog
 
           <div className="space-y-4 rounded-lg border border-gray-800 p-4">
             <div>
-              <Label>Event page (app)</Label>
-              <p className="text-xs text-gray-500">Shown on the event page in the BottlesUp app. Leave anything empty to leave it out.</p>
+              <Label>Event page (website and app)</Label>
+              <p className="text-xs text-gray-500">Shown on the event page on the website and in the BottlesUp app. Leave anything empty to leave it out.</p>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-xs">Line-up (one name per line)</Label>
+              <Textarea rows={3} aria-label="Line-up" value={content.lineup} onChange={(e) => setContent((prev) => ({ ...prev, lineup: e.target.value }))} />
             </div>
             <div className="space-y-2">
               <div className="flex items-center justify-between">

@@ -7,6 +7,9 @@ import { supabase } from '@/lib/supabase';
 import type { Database } from '@/types/database';
 import Magnetic from '@/components/motion/Magnetic';
 import Countdown from '@/components/motion/Countdown';
+import HeroNights from '@/components/HeroNights';
+import type { EventWithTiers } from '@/components/PopularEvents';
+import { notOver } from '@/lib/eventDates';
 
 type EventRow = Database['public']['Tables']['site_events']['Row'];
 
@@ -20,19 +23,19 @@ const PHONE_NAV_ITEMS = [
 
 const Hero = () => {
   const content = useSiteContent();
-  const [nextEvent, setNextEvent] = useState<EventRow | null>(null);
+  // null while the events are being read.
+  const [upcoming, setUpcoming] = useState<EventWithTiers[] | null>(null);
+  const nextEvent: EventRow | null = upcoming?.find((e) => new Date(e.start_date) > new Date()) ?? null;
   const [venueCount, setVenueCount] = useState(0);
   const [eventCount, setEventCount] = useState(0);
 
   useEffect(() => {
     supabase
       .from('site_events')
-      .select('*')
+      .select('*, ticket_tiers:site_ticket_tiers(*)')
       .eq('status', 'published')
-      .gte('start_date', new Date().toISOString())
       .order('start_date', { ascending: true })
-      .limit(1)
-      .then(({ data }) => setNextEvent(data?.[0] ?? null));
+      .then(({ data }) => setUpcoming(notOver((data as unknown as EventWithTiers[]) ?? []).slice(0, 12)));
 
     supabase
       .from('site_venues')
@@ -54,6 +57,10 @@ const Hero = () => {
 
   const eventStart = nextEvent ? new Date(nextEvent.start_date) : null;
 
+  if (upcoming === null) return <section className="min-h-[36rem] bg-black" aria-hidden="true" />;
+  if (upcoming.length > 0) return <HeroNights events={upcoming} headline={content.hero_headline} subtext={content.hero_subtext} />;
+
+  // Nothing to go to yet: the page as it was.
   return (
     <section className="relative overflow-hidden bg-black pb-20 pt-32 lg:pb-28 lg:pt-40">
       {/* Ambient background glow */}

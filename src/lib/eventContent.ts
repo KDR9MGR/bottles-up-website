@@ -1,3 +1,5 @@
+import { readLineup } from './eventDetails';
+
 /** What the CMS reads and writes for an event page's own content: "Good to know", house rules, the night in order, the organizer, and the "Who's going" switch. */
 
 export interface ItineraryLine {
@@ -6,9 +8,10 @@ export interface ItineraryLine {
 }
 
 /** The same limits the organizer's save function holds (migration 20261209100000). */
-export const CONTENT_LIMITS = { lines: 10, lineLength: 200, itinerary: 20, itineraryText: 80 } as const;
+export const CONTENT_LIMITS = { lines: 10, lineLength: 200, itinerary: 20, itineraryText: 80, acts: 30, actName: 80 } as const;
 
 export interface EventContentForm {
+  lineup: string;
   goodToKnow: string;
   houseRules: string;
   itinerary: ItineraryLine[];
@@ -17,7 +20,7 @@ export interface EventContentForm {
   guestList: boolean;
 }
 
-export const emptyEventContent: EventContentForm = { goodToKnow: '', houseRules: '', itinerary: [], organizerName: '', organizerBio: '', guestList: false };
+export const emptyEventContent: EventContentForm = { lineup: '', goodToKnow: '', houseRules: '', itinerary: [], organizerName: '', organizerBio: '', guestList: false };
 
 /** One line each; blank lines are dropped. */
 export const linesFromText = (text: string): string[] =>
@@ -40,6 +43,7 @@ export function eventContentFrom(event: Record<string, unknown> | null): EventCo
   if (!event) return emptyEventContent;
   const lines = (v: unknown) => (Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string').join('\n') : '');
   return {
+    lineup: readLineup(event.lineup).map((a) => a.name).join('\n'),
     goodToKnow: lines(event.good_to_know),
     houseRules: lines(event.house_rules),
     itinerary: readItinerary(event.itinerary),
@@ -51,6 +55,9 @@ export function eventContentFrom(event: Record<string, unknown> | null): EventCo
 
 /** What stops this content from being saved, in a sentence, or null. */
 export function eventContentProblem(form: EventContentForm): string | null {
+  const acts = linesFromText(form.lineup);
+  if (acts.length > CONTENT_LIMITS.acts) return `The line-up can have ${CONTENT_LIMITS.acts} names at most.`;
+  if (acts.some((a) => a.length > CONTENT_LIMITS.actName)) return `Each name in the line-up must be ${CONTENT_LIMITS.actName} characters or fewer.`;
   for (const [label, text] of [
     ['Good to know', form.goodToKnow],
     ['House rules', form.houseRules],
@@ -74,7 +81,13 @@ export function eventContentPayload(form: EventContentForm, event: Record<string
   const rules = linesFromText(form.houseRules);
   const night = cleanItinerary(form.itinerary);
   const has = (column: string) => !!event && column in event;
+  // The line-up may hold more than names (a role, a set time). It is written only when the names were changed, so saving something else loses nothing.
+  const acts = linesFromText(form.lineup);
+  const before = readLineup(event?.lineup);
+  const lineupChanged = acts.join('\n') !== before.map((a) => a.name).join('\n');
+  const lineup = acts.map((name) => before.find((a) => a.name === name) ?? { name }).map((a) => Object.fromEntries(Object.entries(a).filter(([, v]) => v !== null)));
   return {
+    ...(lineupChanged ? { lineup } : {}),
     good_to_know: linesFromText(form.goodToKnow),
     organizer_name: form.organizerName.trim() || null,
     organizer_bio: form.organizerBio.trim() || null,

@@ -16,7 +16,7 @@ describe('event content in the CMS', () => {
 
   it('reads a saved event, and anything missing or odd as empty', () => {
     const read = eventContentFrom({ good_to_know: ['a', 'b', 3], house_rules: null, itinerary: [{ time: '22:00', title: 'Doors' }, 'x', { time: 1 }], organizer_name: 'Neon', guest_list_enabled: true });
-    expect(read).toEqual({ goodToKnow: 'a\nb', houseRules: '', itinerary: [{ time: '22:00', title: 'Doors' }], organizerName: 'Neon', organizerBio: '', guestList: true });
+    expect(read).toEqual({ lineup: '', goodToKnow: 'a\nb', houseRules: '', itinerary: [{ time: '22:00', title: 'Doors' }], organizerName: 'Neon', organizerBio: '', guestList: true });
     expect(eventContentFrom(null)).toEqual(emptyEventContent);
   });
 
@@ -53,5 +53,22 @@ describe('event content in the CMS', () => {
     expect(sql).toContain(`'house_rules', 'house rules', ${CONTENT_LIMITS.lines}, ${CONTENT_LIMITS.lineLength})`);
     expect(sql).toContain(`jsonb_array_length(v) > ${CONTENT_LIMITS.itinerary}`);
     expect(sql).toContain(`'itinerary text', ${CONTENT_LIMITS.itineraryText}, true`);
+  });
+});
+
+describe('the line-up', () => {
+  it('is read as names, and written only when the names change', () => {
+    const row = { lineup: ['DJ A', { name: 'DJ B', role: 'Resident', time: '00:30' }] };
+    const loaded = eventContentFrom(row);
+    expect(loaded.lineup).toBe('DJ A\nDJ B');
+    expect(eventContentPayload(loaded, row)).not.toHaveProperty('lineup');
+    expect(eventContentPayload({ ...loaded, lineup: 'DJ B\n\n DJ C ' }, row).lineup).toEqual([{ name: 'DJ B', role: 'Resident', time: '00:30' }, { name: 'DJ C' }]);
+    expect(eventContentPayload({ ...loaded, lineup: '' }, row).lineup).toEqual([]);
+    expect(eventContentPayload(emptyEventContent, null)).not.toHaveProperty('lineup');
+  });
+
+  it('has a limit', () => {
+    expect(eventContentProblem({ ...emptyEventContent, lineup: Array(31).fill('DJ').join('\n') })).toBe('The line-up can have 30 names at most.');
+    expect(eventContentProblem({ ...emptyEventContent, lineup: 'x'.repeat(81) })).toBe('Each name in the line-up must be 80 characters or fewer.');
   });
 });

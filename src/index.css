@@ -249,3 +249,19 @@
   from { transform: translateY(0); }
   to { transform: translateY(100%); }
 }
+
+/* The home page's strip of event posters. It drifts, stops while someone points at it or tabs through it, and is a plain scrollable row for those who ask for less motion. */
+.hero-strip { overflow: hidden; }
+.hero-strip-track { display: flex; gap: 1rem; width: max-content; animation: bu-drift 45s linear infinite; }
+.hero-strip:hover .hero-strip-track, .hero-strip:focus-within .hero-strip-track { animation-play-state: paused; }
+.hero-strip-still { display: flex; gap: 1rem; justify-content: safe center; overflow-x: auto; padding: 0 1rem; }
+
+@keyframes bu-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-50% - 0.5rem)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-strip { overflow-x: auto; }
+  .hero-strip-track { animation: none; }
+}

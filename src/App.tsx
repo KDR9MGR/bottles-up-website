@@ -49,6 +49,7 @@ import EventDetail from "./pages/EventDetail";
 import Events from "./pages/Events";
 import VipTables from "./pages/VipTables";
 import Venues from "./pages/Venues";
+import Business from "./pages/Business";
 import VenueDetail from "./pages/VenueDetail";
 import TableDetail from "./pages/TableDetail";
 import MyTickets from "./pages/MyTickets";
@@ -117,6 +118,7 @@ const App = () => {
             <Route path="/vip-tables" element={<VipTables />} />
             <Route path="/venues" element={<Venues />} />
             <Route path="/venues/:id" element={<VenueDetail />} />
+            <Route path="/business" element={<Business />} />
             <Route path="/tables/:id" element={<TableDetail />} />
             <Route path="/booking/success" element={<BookingSuccess />} />
             <Route path="/booking/cancel" element={<BookingCancel />} />
