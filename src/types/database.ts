@@ -573,6 +573,8 @@ export interface Database {
           footer_tagline: string | null;
           hero_headline: string | null;
           hero_subtext: string | null;
+          /** Added by 20270102140000_cms_business_page; absent until that migration is applied. */
+          business_page?: unknown;
           payments_mode: PaymentsMode;
           bottlesup_fee_bps: number;
           updated_at: string;

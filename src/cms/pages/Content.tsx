@@ -15,6 +15,13 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
 import { logAudit } from '@/lib/auditLog';
 import { SITE_CONTENT_DEFAULTS, type SiteContent } from '@/lib/siteContentDefaults';
+import { asLines, badLines, BUSINESS_DEFAULTS, type BusinessPageText } from '@/lib/businessPage';
+
+const BUSINESS_LISTS = [
+  { key: 'steps', label: 'Getting started (one per line: Title | Text)', parts: 2 },
+  { key: 'flow', label: 'How a booking moves (one per line: Title | Text)', parts: 2 },
+  { key: 'roles', label: 'The team (one per line: Role | What they do | How they join)', parts: 3 },
+] as const;
 
 const CmsContent = () => {
   const { toast } = useToast();
@@ -34,10 +41,20 @@ const CmsContent = () => {
       });
   }, []);
 
-  const field = (key: keyof SiteContent) => ({
+  const field = (key: Exclude<keyof SiteContent, 'business_page'>) => ({
     value: form[key] ?? '',
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setForm((prev) => ({ ...prev, [key]: e.target.value })),
+  });
+
+  // Only there once the database has the column; saving never sends it before that.
+  const hasBusinessPage = 'business_page' in form && form.business_page !== undefined;
+  const business = (form.business_page ?? {}) as BusinessPageText;
+  const businessField = (key: keyof BusinessPageText) => ({
+    id: `business-${key}`,
+    value: business[key] ?? '',
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setForm((prev) => ({ ...prev, business_page: { ...((prev.business_page ?? {}) as BusinessPageText), [key]: e.target.value } })),
   });
 
   const handleSave = async () => {
@@ -123,6 +140,41 @@ const CmsContent = () => {
             <Label className="text-gray-300">Hero Subtext (optional override)</Label>
             <Textarea {...field('hero_subtext')} rows={3} />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card className="border-gray-800 bg-gray-900/50">
+        <CardHeader>
+          <CardTitle className="text-white">For Business page</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {hasBusinessPage ? (
+            <>
+              <p className="text-xs text-gray-500">Anything left empty keeps the page's own wording, shown in grey.</p>
+              <div className="space-y-2">
+                <Label htmlFor="business-headline" className="text-gray-300">Headline</Label>
+                <Input {...businessField('headline')} placeholder={BUSINESS_DEFAULTS.headline} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="business-intro" className="text-gray-300">Introduction</Label>
+                <Textarea {...businessField('intro')} rows={3} placeholder={BUSINESS_DEFAULTS.intro} />
+              </div>
+              {BUSINESS_LISTS.map(({ key, label, parts }) => {
+                const skipped = badLines(business[key], parts);
+                return (
+                  <div key={key} className="space-y-2">
+                    <Label htmlFor={`business-${key}`} className="text-gray-300">{label}</Label>
+                    <Textarea {...businessField(key)} rows={5} placeholder={asLines(BUSINESS_DEFAULTS[key])} />
+                    {skipped > 0 && (
+                      <p className="text-xs text-amber-400">{skipped === 1 ? '1 line is' : `${skipped} lines are`} not in that form and will not be shown.</p>
+                    )}
+                  </div>
+                );
+              })}
+            </>
+          ) : (
+            <p className="text-sm text-gray-400">This needs the latest database update before it can be edited.</p>
+          )}
         </CardContent>
       </Card>
 
